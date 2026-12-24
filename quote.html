@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>業務自動化の提案書ジェネレーター</title>
+<meta name="description" content="ヒアリングの数字を入れると、提案書と見積書が1枚にまとまります。価格は削減額から自動で逆算し、相場を外れていれば警告します。対応範囲とデータの取り扱いの条項も自動で入ります。" />
+<meta name="robots" content="noindex, follow" />
+<style>
+  :root {
+    --bg:#f9fafb; --card:#fff; --line:#e5e7eb; --text:#1f2937;
+    --muted:#6b7280; --faint:#9ca3af;
+    --brand:#1d4ed8; --brand-soft:#eff6ff;
+    --good:#15803d; --good-bg:#f0fdf4; --good-line:#bbf7d0;
+    --warn:#a16207; --warn-bg:#fefce8; --warn-line:#fde68a;
+    --bad:#b91c1c;  --bad-bg:#fef2f2;  --bad-line:#fecaca;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#111418; --card:#191d22; --line:#2b3138; --text:#e8eaed;
+      --muted:#9aa3ab; --faint:#79828a; --brand:#4f83e8; --brand-soft:#1a2536;
+      --good:#6ee7a8; --good-bg:#12251c; --good-line:#1f4634;
+      --warn:#f0c164; --warn-bg:#2a2313; --warn-line:#4d3f17;
+      --bad:#f28b82;  --bad-bg:#2b1817;  --bad-line:#542524;
+    }
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--text); line-height:1.8;
+    font-family:'Hiragino Sans','Hiragino Kaku Gothic ProN','Yu Gothic','Noto Sans JP',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:44rem; margin:0 auto; padding:2rem 1rem 4rem; }
+  header { text-align:center; margin-bottom:1.5rem; }
+  h1 { font-size:1.4rem; margin:0 0 .6rem; }
+  header p { color:var(--muted); font-size:.875rem; margin:0; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:1.5rem; margin-bottom:1.25rem; }
+  .card > h2 { font-size:1rem; margin:0 0 1.1rem; display:flex; align-items:center; gap:.5rem; }
+  .step {
+    width:1.7rem; height:1.7rem; flex:none; background:var(--brand-soft); color:var(--brand);
+    border-radius:999px; display:flex; align-items:center; justify-content:center;
+    font-size:.8125rem; font-weight:700;
+  }
+
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:1rem; }
+  @media (max-width:34rem) { .two { grid-template-columns:1fr; } }
+
+  .field { margin-bottom:1rem; }
+  .field:last-child { margin-bottom:0; }
+  label { display:block; font-size:.8125rem; font-weight:600; margin-bottom:.3rem; }
+  .hint { display:block; font-size:.75rem; color:var(--faint); font-weight:400; }
+  .row { display:flex; align-items:center; gap:.5rem; }
+  input[type=text], input[type=number], input[type=date], textarea {
+    width:100%; padding:.6rem .8rem; font-size:1rem; font-family:inherit;
+    color:inherit; background:var(--card); border:1px solid #d1d5db; border-radius:.5rem;
+  }
+  @media (prefers-color-scheme: dark) { input, textarea { border-color:#3a424a; } }
+  textarea { resize:vertical; min-height:4.5rem; line-height:1.7; }
+  input:focus, textarea:focus { outline:none; border-color:#60a5fa; box-shadow:0 0 0 3px rgba(96,165,250,.35); }
+  .unit { font-size:.8125rem; color:var(--muted); white-space:nowrap; }
+
+  .checks { display:grid; gap:.5rem; }
+  .checks label { display:flex; gap:.55rem; align-items:flex-start; font-weight:400; font-size:.875rem; margin:0; cursor:pointer; }
+  .checks input { margin-top:.45rem; flex:none; }
+
+  .advice { border-radius:.5rem; border:1px solid; padding:.85rem 1rem; font-size:.8125rem; margin-top:1rem; }
+  .advice.ok   { background:var(--good-bg); border-color:var(--good-line); color:var(--good); }
+  .advice.warn { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn); }
+  .advice.bad  { background:var(--bad-bg);  border-color:var(--bad-line);  color:var(--bad); }
+  .advice b { display:block; margin-bottom:.2rem; }
+
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; margin-bottom:1.5rem; }
+  @media (max-width:30rem) { .actions { grid-template-columns:1fr; } }
+  button {
+    padding:.9rem; font-family:inherit; font-size:1rem; font-weight:700;
+    border-radius:.75rem; cursor:pointer; border:1px solid var(--line);
+    background:var(--card); color:var(--brand); width:100%;
+  }
+  button.primary { background:var(--brand); color:#fff; border-color:var(--brand); }
+  button.primary:hover { background:#1e40af; }
+  button:hover { background:var(--brand-soft); }
+  button:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+
+  /* ── 生成される書類 ───────────────────────────── */
+  .doc {
+    background:#fff; color:#111; border:1px solid var(--line); border-radius:.5rem;
+    padding:2.5rem 2.25rem; font-size:.875rem; line-height:1.9;
+  }
+  @media (max-width:34rem) { .doc { padding:1.5rem 1.25rem; } }
+  .doc h2 { font-size:1.25rem; text-align:center; margin:0 0 1.75rem; letter-spacing:.08em; }
+  .doc h3 {
+    font-size:.9375rem; margin:1.75rem 0 .6rem; padding-bottom:.25rem;
+    border-bottom:1px solid #d5d5d5;
+  }
+  .doc h3:first-of-type { margin-top:0; }
+  .doc p { margin:0 0 .7rem; }
+  .doc ul { margin:0 0 .7rem; padding-left:1.2rem; }
+  .doc li { margin-bottom:.25rem; }
+  .doc .meta { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.5rem 1rem; margin-bottom:1.5rem; font-size:.8125rem; color:#555; }
+  .doc .to { font-size:1rem; font-weight:700; }
+  .doc table { border-collapse:collapse; width:100%; margin:.6rem 0 .9rem; font-size:.8125rem; }
+  .doc th, .doc td { border:1px solid #d5d5d5; padding:.45rem .65rem; text-align:left; }
+  .doc th { background:#f3f4f6; font-weight:600; width:38%; }
+  .doc td.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .doc .total { background:#eff6ff; font-weight:700; }
+  .doc .sign { margin-top:2rem; padding-top:.75rem; border-top:1px solid #d5d5d5; font-size:.8125rem; color:#555; }
+  .doc .lead { background:#f3f4f6; padding:.9rem 1.1rem; border-radius:.4rem; margin-bottom:1.25rem; font-size:.9375rem; }
+
+  footer { text-align:center; font-size:.75rem; color:var(--faint); margin-top:2rem; }
+  footer a { color:var(--muted); }
+  [hidden] { display:none !important; }
+
+  @media print {
+    body { background:#fff; }
+    .noprint { display:none !important; }
+    .wrap { max-width:none; padding:0; }
+    .doc { border:none; border-radius:0; padding:0; font-size:10.5pt; }
+    .doc h3 { page-break-after:avoid; }
+    .doc table, .doc ul { page-break-inside:avoid; }
+    @page { margin:18mm 16mm; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="noprint">
+    <h1>業務自動化の提案書ジェネレーター</h1>
+    <p>ヒアリングの数字を入れると、提案書と見積書が1枚にまとまります。</p>
+  </header>
+
+  <form id="form" class="noprint">
+    <div class="card">
+      <h2><span class="step">1</span>宛先と差出人</h2>
+      <div class="two">
+        <div class="field">
+          <label for="client">会社名</label>
+          <input type="text" id="client" placeholder="例: 株式会社サンプル商事" />
+        </div>
+        <div class="field">
+          <label for="person">担当者名</label>
+          <input type="text" id="person" placeholder="例: 山田" />
+        </div>
+        <div class="field">
+          <label for="me">あなたの氏名・屋号</label>
+          <input type="text" id="me" placeholder="例: 佐藤 花子" />
+        </div>
+        <div class="field">
+          <label for="contact">連絡先</label>
+          <input type="text" id="contact" placeholder="例: sample@example.com" />
+        </div>
+        <div class="field">
+          <label for="date">日付</label>
+          <input type="date" id="date" />
+        </div>
+        <div class="field">
+          <label for="valid">見積の有効期限</label>
+          <div class="row">
+            <input type="number" id="valid" value="30" min="1" />
+            <span class="unit">日間</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">2</span>対象の業務</h2>
+      <div class="field">
+        <label for="task">業務名
+          <span class="hint">相手が普段呼んでいる名前で書きます</span>
+        </label>
+        <input type="text" id="task" placeholder="例: 月次の店舗別売上集計" />
+      </div>
+      <div class="field">
+        <label for="flow">いまの手順
+          <span class="hint">ヒアリングで聞いた通りに。1行ずつ書くと箇条書きになります</span>
+        </label>
+        <textarea id="flow" placeholder="各店舗から届いたExcelを開く&#10;必要な列をコピーして集計用ファイルに貼り付ける&#10;合計を計算して報告書の形に整える&#10;PDFにして部長に送付"></textarea>
+      </div>
+      <div class="two">
+        <div class="field">
+          <label for="freq">月の回数</label>
+          <div class="row"><input type="number" id="freq" value="4" min="0" /><span class="unit">回</span></div>
+        </div>
+        <div class="field">
+          <label for="mins">1回の所要時間</label>
+          <div class="row"><input type="number" id="mins" value="180" min="0" /><span class="unit">分</span></div>
+        </div>
+        <div class="field">
+          <label for="wage">担当者の時給
+            <span class="hint">社会保険料込み。年収400万円で約2,600〜3,000円</span>
+          </label>
+          <div class="row"><input type="number" id="wage" value="3000" min="0" /><span class="unit">円</span></div>
+        </div>
+        <div class="field">
+          <label for="remain">自動化後に残る割合
+            <span class="hint">確認作業は必ず残ります</span>
+          </label>
+          <div class="row"><input type="number" id="remain" value="10" min="0" max="100" /><span class="unit">%</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">3</span>ファイルの状態</h2>
+      <p class="hint" style="margin:-.6rem 0 .9rem;">自動化診断で出た項目にチェックを入れると、提案書の作業内容に反映されます。</p>
+      <div class="checks">
+        <label><input type="checkbox" id="c_merge" /><span>結合セルがある</span></label>
+        <label><input type="checkbox" id="c_header" /><span>ヘッダーが1行目にないシートがある</span></label>
+        <label><input type="checkbox" id="c_blank" /><span>表の途中に空行がある</span></label>
+        <label><input type="checkbox" id="c_str" /><span>数値が文字列として入っている</span></label>
+        <label><input type="checkbox" id="c_var" /><span>似ているが一致しない列名がある</span></label>
+        <label><input type="checkbox" id="c_multi" /><span>複数のファイル・シートに分かれている</span></label>
+        <label><input type="checkbox" id="c_pdf" /><span>PDFや手書きからの転記が含まれる</span></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2><span class="step">4</span>金額と納期</h2>
+      <div class="two">
+        <div class="field">
+          <label for="initial">初回費用</label>
+          <div class="row"><input type="number" id="initial" value="120000" min="0" /><span class="unit">円</span></div>
+        </div>
+        <div class="field">
+          <label for="monthly">月額運用費</label>
+          <div class="row"><input type="number" id="monthly" value="7000" min="0" /><span class="unit">円</span></div>
+        </div>
+        <div class="field">
+          <label for="weeks">納期</label>
+          <div class="row"><input type="number" id="weeks" value="3" min="1" /><span class="unit">週間</span></div>
+        </div>
+        <div class="field">
+          <label for="invno">インボイス登録番号
+            <span class="hint">未登録なら空欄のまま</span>
+          </label>
+          <input type="text" id="invno" placeholder="例: T1234567890123" />
+        </div>
+      </div>
+      <label style="display:flex;gap:.55rem;align-items:flex-start;font-weight:400;font-size:.875rem;margin-top:.9rem;cursor:pointer;">
+        <input type="checkbox" id="free" style="margin-top:.45rem;flex:none;" />
+        <span>初回は無料で実施する（事例として使わせてもらう条件を明記します）</span>
+      </label>
+      <div id="advice"></div>
+    </div>
+
+    <div class="actions">
+      <button type="submit" class="primary">提案書をつくる</button>
+      <button type="button" id="print">印刷 / PDFで保存</button>
+    </div>
+  </form>
+
+  <div id="out" hidden></div>
+
+  <div class="actions noprint" id="after" hidden>
+    <button type="button" id="copy">本文をテキストでコピー</button>
+    <button type="button" id="print2">印刷 / PDFで保存</button>
+  </div>
+
+  <footer class="noprint">
+    <p>雛形です。実際の契約では、金額や条項を自分の状況に合わせて確認してください。</p>
+    <p><a href="./task-map.html">業務棚卸しマップ</a>　／　<a href="./excel-check.html">Excel自動化診断</a>　／　<a href="./excel-roi.html">コスト診断</a>　／　<a href="./index.html">副業固定費診断</a></p>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var num = function (id) { return Number($(id).value) || 0; };
+  var val = function (id) { return ($(id).value || '').trim(); };
+  var on = function (id) { return $(id).checked; };
+  var yen = function (n) { return Math.round(n).toLocaleString('ja-JP'); };
+  var lastText = '';
+
+  $('date').value = new Date().toISOString().slice(0, 10);
+
+  // ── 価格の妥当性チェック ───────────────────────────
+  // 初回は年間削減額の1/3以下、月額は月間削減額の25%以内。
+  // これを外すと、相手の社内で決裁が通らない。
+
+  function economics() {
+    var hours = num('freq') * num('mins') * 12 / 60;
+    var cost = hours * num('wage');
+    var saved = cost * (1 - Math.min(Math.max(num('remain'), 0), 100) / 100);
+    var run = num('monthly') * 12;
+    var net = saved - run;
+    var netMonth = net / 12;
+    var initial = on('free') ? 0 : num('initial');
+    return {
+      hours: hours, cost: cost, saved: saved, run: run, net: net,
+      initial: initial, monthly: num('monthly'),
+      payback: netMonth > 0 ? initial / netMonth : Infinity,
+      maxInitial: saved / 3,
+      maxMonthly: saved / 12 * 0.25,
+      feeRatio: saved > 0 ? run / saved : Infinity
+    };
+  }
+
+  function advise() {
+    var e = economics(), msgs = [];
+
+    if (e.saved <= 0) {
+      $('advice').innerHTML = '<div class="advice bad"><b>作業量が入力されていません</b>回数・時間・時給を入れてください。</div>';
+      return;
+    }
+    if (!on('free') && e.initial > e.maxInitial)
+      msgs.push(['bad', '初回費用が目安を超えています',
+        '年間の削減額は' + yen(e.saved) + '円です。初回は' + yen(e.maxInitial) +
+        '円以下（1/3以下）が、このツールの目安です。']);
+
+    if (e.monthly > e.maxMonthly)
+      msgs.push(['bad', '月額が目安を超えています',
+        '月に浮くのは' + yen(e.saved / 12) + '円です。月額は' + yen(e.maxMonthly) +
+        '円以下（25%以内）が、このツールの目安です。いまは' + Math.round(e.feeRatio * 100) + '%を占めています。']);
+
+    if (e.payback !== Infinity && e.payback > 12)
+      msgs.push(['warn', '回収に1年以上かかります',
+        '約' + Math.ceil(e.payback) + 'ヶ月です。金額を下げるか、対象業務を広げてください。']);
+
+    if (!msgs.length) {
+      var pb = e.payback === Infinity ? '—' : '約' + Math.ceil(e.payback) + 'ヶ月';
+      msgs.push(['ok', '削減額から見た上限の範囲内です',
+        (on('free') ? '初回無料。' : '') + '年間' + yen(e.saved) + '円の削減に対し、回収は' + pb +
+        '。月額は削減額の' + Math.round(e.feeRatio * 100) + '%です。簡単な集計マクロは数万円で外注できるので、相場も確かめてから出してください。']);
+    }
+
+    $('advice').innerHTML = msgs.map(function (m) {
+      return '<div class="advice ' + m[0] + '"><b>' + m[1] + '</b>' + m[2] + '</div>';
+    }).join('');
+  }
+
+  ['freq', 'mins', 'wage', 'remain', 'initial', 'monthly', 'free'].forEach(function (id) {
+    $(id).addEventListener('input', advise);
+    $(id).addEventListener('change', advise);
+  });
+  advise();
+
+  // ── 書類の生成 ──────────────────────────────────
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  function build() {
+    var e = economics();
+    var task = val('task') || '対象業務';
+    var client = val('client') || '御社';
+    var person = val('person');
+    var free = on('free');
+    var invno = val('invno');
+    var tax = invno ? 0.1 : 0;          // 未登録なら税の内訳を立てず、総額だけを示す
+
+    // 現状の手順
+    var flow = val('flow').split('\n').map(function (s) { return s.trim(); })
+                          .filter(function (s) { return s; });
+
+    // 作業内容（チェックした項目から組み立てる）
+    var byCode = [], byAI = [];
+    if (on('c_multi')) byCode.push('複数ファイル・シートの自動読み込みと結合');
+    if (on('c_header')) byCode.push('ヘッダー行の自動検出（説明行が入っていても読み取れるようにします）');
+    if (on('c_merge')) byCode.push('結合セルの解除と展開');
+    if (on('c_blank')) byCode.push('表の途中の空行の除去');
+    if (on('c_str')) byCode.push('文字列として入力された数値の変換（集計ミスの原因を取り除きます）');
+    byCode.push('会社名・店舗名の表記の統一（㈱／株式会社など）');
+    byCode.push('集計と計算');
+    byCode.push('報告書形式での出力');
+    if (on('c_var')) byAI.push('列名の解釈（「売上高」「売上金額」「金額」などの表記の違いを吸収します）');
+    if (on('c_pdf')) byAI.push('PDF・手書き書類からの項目の読み取り');
+
+    var totalInit = e.initial * (1 + tax);
+    var totalMon = e.monthly * (1 + tax);
+
+    var h = [];
+    h.push('<div class="doc" id="doc">');
+    h.push('<h2>業務自動化のご提案</h2>');
+    h.push('<div class="meta"><div class="to">' + esc(client) +
+           (person ? '　' + esc(person) + ' 様' : ' 御中') + '</div><div>' +
+           esc(val('date')) + '</div></div>');
+
+    h.push('<div class="lead">' + esc(task) + 'にかかっている作業を自動化し、' +
+           '年間およそ<b>' + Math.round(e.hours * (1 - num('remain') / 100)) + '時間</b>（人件費換算で約<b>' + yen(e.saved) +
+           '円</b>）を減らすご提案です。</div>');
+
+    h.push('<h3>1. 現在の作業</h3>');
+    if (flow.length) {
+      h.push('<ul>' + flow.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>');
+    }
+    h.push('<table><tr><th>実施頻度</th><td>月 ' + num('freq') + ' 回</td></tr>' +
+           '<tr><th>1回あたりの所要時間</th><td>約 ' + num('mins') + ' 分</td></tr>' +
+           '<tr><th>年間の作業時間</th><td>約 ' + Math.round(e.hours) + ' 時間</td></tr>' +
+           '<tr><th>人件費換算</th><td class="n">約 ' + yen(e.cost) + ' 円 / 年</td></tr></table>');
+    h.push('<p>※ 人件費は時給' + yen(num('wage')) + '円（社会保険料等を含む概算）で計算しています。</p>');
+
+    h.push('<h3>2. ご提案する内容</h3>');
+    h.push('<p>届いたファイルを自動で読み取り、集計から報告書の作成までを一括で行う仕組みを構築します。' +
+           '手作業は、結果の確認と例外への対応だけになります。</p>');
+    h.push('<p><b>確実性が求められる処理</b>（プログラムで実行）</p>');
+    h.push('<ul>' + byCode.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>');
+    if (byAI.length) {
+      h.push('<p><b>判断が必要な処理</b>（AIを利用）</p>');
+      h.push('<ul>' + byAI.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ul>');
+      h.push('<p>金額の集計や計算にAIは使用しません。数値はすべてプログラムで処理し、' +
+             '検算できる形で出力します。<b>AIがどのように判断したかは記録として残り、後から確認できます。</b></p>');
+    } else {
+      h.push('<p>この作業にAIは使用しません。数値はすべてプログラムで処理し、検算できる形で出力します。</p>');
+    }
+    h.push('<p>読み取れなかった行は除外せず、「要確認」として一覧に出します。</p>');
+
+    h.push('<h3>3. 導入後の効果</h3>');
+    h.push('<table>' +
+      '<tr><th>削減できる作業時間</th><td class="n">約 ' + Math.round(e.hours * (1 - num('remain') / 100)) + ' 時間 / 年</td></tr>' +
+      '<tr><th>人件費換算での削減額</th><td class="n">約 ' + yen(e.saved) + ' 円 / 年</td></tr>' +
+      '<tr><th>運用費を差し引いた効果</th><td class="n">約 ' + yen(e.net) + ' 円 / 年</td></tr>' +
+      (free || e.payback === Infinity ? '' :
+        '<tr><th>初回費用の回収期間</th><td class="n">約 ' + Math.ceil(e.payback) + ' ヶ月</td></tr>') +
+      '</table>');
+    h.push('<p>※ 確認作業などが' + num('remain') + '%程度残る前提で計算しています。' +
+           '完全にゼロにはならないため、その分を差し引いています。</p>');
+
+    h.push('<h3>4. お見積り</h3>');
+    if (free) {
+      h.push('<table><tr><th>初回構築費</th><td class="n">無料</td></tr>' +
+             '<tr><th>月額運用費</th><td class="n">' + yen(e.monthly) + ' 円</td></tr>' +
+             (invno ? '<tr class="total"><th>月額（税込）</th><td class="n">' + yen(totalMon) + ' 円</td></tr>' : '') + '</table>');
+      h.push('<p>初回の構築費は無料といたします。かわりに、導入後の結果を' +
+             '<b>他のお客様への説明資料として使わせていただく</b>ことをご了承ください。' +
+             '社名を出さない形（「都内の卸売業A社」等）でも構いません。</p>');
+      h.push('<p>次回以降の追加開発は、通常の料金でのお見積りとなります。</p>');
+    } else {
+      h.push('<table>' +
+        '<tr><th>初回構築費</th><td class="n">' + yen(e.initial) + ' 円</td></tr>' +
+        (invno ? '<tr><th>消費税（10%）</th><td class="n">' + yen(e.initial * tax) + ' 円</td></tr>' +
+          '<tr class="total"><th>初回お支払い額</th><td class="n">' + yen(totalInit) + ' 円</td></tr>' : '') +
+        '<tr><th>月額運用費</th><td class="n">' + yen(e.monthly) + ' 円</td></tr>' +
+        (invno ? '<tr class="total"><th>月額（税込）</th><td class="n">' + yen(totalMon) + ' 円</td></tr>' : '') + '</table>');
+      h.push('<p>年間の削減額' + yen(e.saved) + '円に対し、初回費用は約' +
+             Math.ceil(e.payback) + 'ヶ月で回収できる計算です。</p>');
+    }
+    h.push(invno
+      ? '<p>適格請求書発行事業者の登録番号：' + esc(invno) + '</p>'
+      : '<p>上記はお支払いいただく総額です。当方は適格請求書（インボイス）発行事業者の登録をしていないため、' +
+        '適格請求書は発行できません。貴社の仕入税額控除は経過措置の対象となります' +
+        '（2026年10月から2028年9月までは70%）。</p>');
+    h.push('<p>お見積りの有効期限：発行日より ' + num('valid') + ' 日間</p>');
+
+    h.push('<h3>5. 対応範囲</h3>');
+    h.push('<p><b>初回構築費に含まれるもの</b></p><ul>' +
+      '<li>' + esc(task) + 'の自動化ツール一式</li>' +
+      '<li>操作手順書</li>' +
+      '<li>納品時の操作説明（オンライン60分）</li>' +
+      '<li>納品後30日間の不具合対応</li></ul>');
+    h.push('<p><b>月額運用費に含まれるもの</b></p><ul>' +
+      '<li>動作の確認と不具合対応</li>' +
+      '<li>入力ファイルの軽微な形式変更への追従</li>' +
+      '<li>月1回までの軽微な調整</li></ul>');
+    h.push('<p><b>含まれないもの</b>（別途お見積り）</p><ul>' +
+      '<li>新しい集計項目・帳票の追加</li>' +
+      '<li>対象業務以外への展開</li>' +
+      '<li>貴社基幹システムへの直接接続およびデータの書き戻し</li>' +
+      '<li>市販ソフトウェアのライセンス費用</li></ul>');
+
+    h.push('<h3>6. データの取り扱い</h3>');
+    h.push('<ul>' +
+      '<li>開発は、実データではなく<b>サンプルデータ</b>を用いて行います。</li>' +
+      '<li>個人情報を含むデータは受領いたしません。含まれる場合は、匿名化したうえでご提供ください。</li>' +
+      '<li>お預かりしたファイルは、納品後30日以内にすべて削除します。</li>' +
+      (byAI.length
+        ? '<li>AIを利用する処理では、外部のAIサービスにデータを送信します。' +
+          '送信の可否および対象範囲は、着手前に書面にて確認させていただきます。</li>'
+        : '') +
+      '<li>本件で知り得た情報は、' + (byAI.length ? '上記のAI処理と' : '') + '法令に基づく場合を除き、第三者に開示いたしません。</li></ul>');
+
+    h.push('<h3>7. スケジュール</h3>');
+    h.push('<table>' +
+      '<tr><th>ご発注</th><td>—</td></tr>' +
+      '<tr><th>サンプルデータのご提供</th><td>発注後 3 日以内</td></tr>' +
+      '<tr><th>構築・動作確認</th><td>約 ' + num('weeks') + ' 週間</td></tr>' +
+      '<tr><th>納品・操作説明</th><td>構築完了後</td></tr>' +
+      '<tr><th>30日後レビュー</th><td>運用状況を確認し、必要に応じて調整します</td></tr></table>');
+
+    h.push('<h3>8. 前提条件</h3>');
+    h.push('<ul>' +
+      '<li>入力ファイルの形式が大幅に変更された場合は、別途お見積りとなることがあります。</li>' +
+      '<li>作業時間の削減効果は現状のヒアリングに基づく試算であり、実際の値を保証するものではありません。</li>' +
+      '<li>ご担当者様に、動作確認のお時間を合計2時間程度いただきます。</li></ul>');
+
+    var me = val('me'), contact = val('contact');
+    h.push('<div class="sign">' + (me ? esc(me) + '<br />' : '') +
+           (contact ? esc(contact) : '') + '</div>');
+    h.push('</div>');
+
+    $('out').innerHTML = h.join('');
+    $('out').hidden = false;
+    $('after').hidden = false;
+
+    lastText = $('doc').innerText;
+    $('out').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  $('form').addEventListener('submit', function (e) { e.preventDefault(); build(); });
+  $('print').addEventListener('click', function () { if ($('out').hidden) build(); setTimeout(function(){ window.print(); }, 100); });
+  $('print2').addEventListener('click', function () { window.print(); });
+
+  $('copy').addEventListener('click', function () {
+    if (!lastText) return;
+    var b = $('copy'), orig = b.textContent;
+    var done = function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = orig; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(lastText).then(done, function () { window.prompt('コピーしてください', lastText); });
+    else window.prompt('コピーしてください', lastText);
+  });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Excel自動化診断｜そのファイル、自動化できるか30秒で判定</title>
+<meta name="description" content="毎月手作業で更新しているExcelファイルを、自動化できるかどうか判定します。結合セル・表記ゆれ・文字列の数値など、自動化の障害になる箇所を具体的に指摘。ファイルはブラウザの外に一切送信されません。" />
+<meta name="robots" content="index, follow" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="Excel自動化診断" />
+<meta property="og:description" content="そのExcel、自動化できるか30秒で判定。ファイルは一切アップロードされません。" />
+<style>
+  :root {
+    --bg:#f9fafb; --card:#fff; --line:#e5e7eb; --text:#1f2937;
+    --muted:#6b7280; --faint:#9ca3af;
+    --brand:#1d4ed8; --brand-soft:#eff6ff;
+    --good:#15803d; --good-bg:#f0fdf4; --good-line:#bbf7d0;
+    --warn:#a16207; --warn-bg:#fefce8; --warn-line:#fde68a;
+    --bad:#b91c1c;  --bad-bg:#fef2f2;  --bad-line:#fecaca;
+    --lock:#065f46; --lock-bg:#ecfdf5; --lock-line:#a7f3d0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#111418; --card:#191d22; --line:#2b3138; --text:#e8eaed;
+      --muted:#9aa3ab; --faint:#79828a;
+      --brand:#4f83e8; --brand-soft:#1a2536;
+      --good:#6ee7a8; --good-bg:#12251c; --good-line:#1f4634;
+      --warn:#f0c164; --warn-bg:#2a2313; --warn-line:#4d3f17;
+      --bad:#f28b82;  --bad-bg:#2b1817;  --bad-line:#542524;
+      --lock:#6ee7b7; --lock-bg:#0f2620; --lock-line:#1d4b3c;
+    }
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--text); line-height:1.8;
+    font-family:'Hiragino Sans','Hiragino Kaku Gothic ProN','Yu Gothic','Noto Sans JP',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:36rem; margin:0 auto; padding:2rem 1rem 4rem; }
+  header { text-align:center; margin-bottom:1.25rem; }
+  h1 { font-size:1.5rem; line-height:1.45; margin:0 0 .75rem; }
+  header p { color:var(--muted); font-size:.875rem; margin:0; }
+
+  .lock {
+    background:var(--lock-bg); border:1px solid var(--lock-line); color:var(--lock);
+    border-radius:.75rem; padding:.85rem 1rem; margin-bottom:1.5rem;
+    font-size:.8125rem; line-height:1.75; text-align:center;
+  }
+  .lock strong { display:block; font-size:.9375rem; margin-bottom:.15rem; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:1.5rem; margin-bottom:1.5rem; }
+
+  .drop {
+    border:2px dashed var(--line); border-radius:.75rem; background:var(--card);
+    padding:2.5rem 1.5rem; text-align:center; cursor:pointer; transition:border-color .15s, background .15s;
+  }
+  .drop:hover, .drop.over { border-color:var(--brand); background:var(--brand-soft); }
+  .drop:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+  .drop .icon { font-size:2rem; line-height:1; }
+  .drop .big { font-size:1.0625rem; font-weight:700; margin:.6rem 0 .25rem; }
+  .drop .small { font-size:.8125rem; color:var(--muted); }
+  input[type=file] { display:none; }
+
+  .status { text-align:center; font-size:.875rem; color:var(--muted); padding:1rem 0; }
+  .err { background:var(--bad-bg); border:1px solid var(--bad-line); color:var(--bad);
+         border-radius:.75rem; padding:1rem 1.25rem; font-size:.875rem; }
+
+  .verdict { border-radius:.75rem; border:2px solid; padding:1.25rem; text-align:center; margin-bottom:1rem; }
+  .verdict p { margin:0; font-size:.8125rem; color:var(--muted); }
+  .verdict strong { display:block; font-size:1.5rem; margin-top:.15rem; line-height:1.4; }
+  .verdict small { display:block; font-size:.8125rem; margin-top:.5rem; line-height:1.75; }
+  .v-good { background:var(--good-bg); border-color:var(--good-line); }
+  .v-good strong, .v-good small { color:var(--good); }
+  .v-warn { background:var(--warn-bg); border-color:var(--warn-line); }
+  .v-warn strong, .v-warn small { color:var(--warn); }
+  .v-bad  { background:var(--bad-bg);  border-color:var(--bad-line); }
+  .v-bad strong, .v-bad small { color:var(--bad); }
+
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; margin-bottom:1rem; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:.9rem; text-align:center; }
+  .stat .k { font-size:.75rem; color:var(--muted); margin-bottom:.2rem; }
+  .stat .v { font-size:1.25rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat .s { font-size:.6875rem; color:var(--faint); }
+
+  h2 { font-size:1rem; margin:0 0 1rem; }
+  .issue { border-left:3px solid; padding:.75rem 0 .75rem 1rem; margin-bottom:1rem; }
+  .issue:last-child { margin-bottom:0; }
+  .issue.high { border-color:var(--bad); }
+  .issue.mid  { border-color:var(--warn); }
+  .issue.low  { border-color:var(--line); }
+  .issue .t { font-weight:700; font-size:.9375rem; display:flex; gap:.5rem; align-items:baseline; flex-wrap:wrap; }
+  .issue .chip {
+    font-size:.6875rem; font-weight:700; padding:.1rem .5rem; border-radius:999px;
+    border:1px solid; white-space:nowrap;
+  }
+  .chip.high { color:var(--bad); border-color:var(--bad-line); background:var(--bad-bg); }
+  .chip.mid  { color:var(--warn); border-color:var(--warn-line); background:var(--warn-bg); }
+  .chip.low  { color:var(--muted); border-color:var(--line); }
+  .issue .d { font-size:.8125rem; color:var(--muted); margin-top:.25rem; }
+  .issue .w { font-size:.8125rem; margin-top:.35rem; }
+  .issue .w b { color:var(--brand); }
+
+  .split { display:grid; gap:.75rem; }
+  .split > div { border:1px solid var(--line); border-radius:.5rem; padding:.9rem 1rem; }
+  .split h3 { font-size:.8125rem; margin:0 0 .4rem; letter-spacing:.05em; }
+  .split ul { margin:0; padding-left:1.1rem; font-size:.8125rem; color:var(--muted); }
+  .split li { margin-bottom:.2rem; }
+  .split .ai h3 { color:var(--brand); }
+  .split .code h3 { color:var(--good); }
+
+  table { border-collapse:collapse; width:100%; font-size:.8125rem; }
+  th, td { padding:.5rem .6rem; border-bottom:1px solid var(--line); text-align:left; }
+  th { font-size:.6875rem; color:var(--muted); font-weight:600; letter-spacing:.05em; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  .scroll { overflow-x:auto; }
+
+  button {
+    width:100%; padding:.85rem; font-family:inherit; font-size:.9375rem; font-weight:700;
+    border-radius:.75rem; cursor:pointer; border:1px solid var(--line);
+    background:var(--card); color:var(--brand);
+  }
+  button:hover { background:var(--brand-soft); }
+  button:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+
+  h3.p { font-size:.9375rem; margin:1.5rem 0 .4rem; }
+  h3.p:first-child { margin-top:0; }
+  .prose p { font-size:.875rem; color:var(--muted); margin:0 0 .75rem; }
+  .prose p:last-child { margin-bottom:0; }
+  .prose strong { color:var(--text); }
+
+  footer { text-align:center; font-size:.75rem; color:var(--faint); margin-top:2rem; }
+  footer a { color:var(--muted); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>Excel自動化診断</h1>
+    <p>そのファイル、自動化できるか30秒で判定します。</p>
+  </header>
+
+  <div class="lock">
+    <strong>ファイルはアップロードされません</strong>
+    解析はすべてこのブラウザの中で完結します。通信は発生せず、ファイルがあなたの端末から出ることはありません。
+  </div>
+
+  <div class="drop" id="drop" tabindex="0" role="button" aria-label="Excelファイルを選択">
+    <div class="icon">📄</div>
+    <div class="big">Excelファイルをここにドロップ</div>
+    <div class="small">またはクリックして選択　／　.xlsx 形式</div>
+  </div>
+  <input type="file" id="file" accept=".xlsx" />
+
+  <div class="status" id="status" hidden></div>
+  <div class="err" id="error" hidden></div>
+
+  <section id="result" hidden aria-live="polite">
+    <div class="verdict" id="verdict">
+      <p>判定</p>
+      <strong id="vLabel"></strong>
+      <small id="vNote"></small>
+    </div>
+
+    <div class="grid">
+      <div class="stat"><div class="k">手入力されたセル</div><div class="v" id="sManual"></div><div class="s">個</div></div>
+      <div class="stat"><div class="k">数式のセル</div><div class="v" id="sFormula"></div><div class="s">個</div></div>
+      <div class="stat"><div class="k">シート数</div><div class="v" id="sSheets"></div><div class="s">枚</div></div>
+      <div class="stat"><div class="k">データ行数</div><div class="v" id="sRows"></div><div class="s">行</div></div>
+    </div>
+
+    <div class="card">
+      <h2>検出された項目</h2>
+      <div id="issues"></div>
+    </div>
+
+    <div class="card">
+      <h2>役割の切り分け</h2>
+      <div class="split">
+        <div class="ai"><h3>AIに任せる部分</h3><ul id="forAI"></ul></div>
+        <div class="code"><h3>コードで確実に処理する部分</h3><ul id="forCode"></ul></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>シート別の内訳</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>シート</th><th class="n">行</th><th class="n">列</th><th class="n">手入力</th><th class="n">数式</th><th>ヘッダー</th></tr></thead>
+          <tbody id="sheetRows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <button type="button" id="copy">この結果を文章でコピーする</button>
+  </section>
+
+  <div class="card prose">
+    <h3 class="p">なぜファイルを送らずに診断できるのか</h3>
+    <p>xlsx形式は、実体がZIPで圧縮されたXMLの集まりです。<strong>この画面ではブラウザ標準の機能だけでZIPを展開し、中のXMLを読んで集計しています。</strong>サーバーへの送信は一切行っていません。通信を遮断した状態でも動作します。</p>
+
+    <h3 class="p">何を見ているのか</h3>
+    <p>自動化できるかどうかは、データの量ではなく<strong>「構造がどれだけ崩れているか」</strong>で決まります。結合セル、表の途中の空行、1行目にないヘッダー、文字列として入力された数値。これらは人間には読めますが、プログラムには読めません。この診断は、その障害物を具体的に指摘します。</p>
+
+    <h3 class="p">手入力セルが多いほど価値が高い理由</h3>
+    <p>数式で埋まっているセルは、すでに自動化されています。<strong>問題は、人が毎回打ち込んだり貼り付けたりしているセルです。</strong>ここが多いほど、自動化で消える作業が多いことになります。逆にこの数が小さいと、自動化しても保守の手間だけが残ります。</p>
+
+    <h3 class="p">よくある質問</h3>
+    <p><strong>Q. .xls（古い形式）は使えますか。</strong><br />
+    A. 使えません。Excelで開いて「名前を付けて保存」から .xlsx を選んでください。</p>
+    <p><strong>Q. マクロ付き（.xlsm）は。</strong><br />
+    A. 現在は未対応です。拡張子を .xlsx にして保存し直すと診断できます（マクロは失われるので、コピーで行ってください）。</p>
+    <p><strong>Q. 「下ごしらえが必要」と出ました。</strong><br />
+    A. 自動化できないという意味ではありません。結合セルの解除など、先に整えるべき箇所があるという意味です。指摘された項目を直せば、そのまま自動化に進めます。</p>
+  </div>
+
+  <footer>
+    <p>この診断はファイルの構造のみを見ています。実際の判断では、業務の頻度や担当者の状況も考慮してください。</p>
+    <p><a href="./task-map.html">業務棚卸しマップ</a>　／　<a href="./excel-roi.html">自動化コスト診断</a>　／　<a href="./index.html">副業固定費診断</a></p>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var td = new TextDecoder();
+  var last = null;
+
+  // ══ ZIP 展開 ════════════════════════════════════════════
+  // xlsx は ZIP なので、まず中身を取り出す。
+  // ブラウザ標準の DecompressionStream を使うので外部ライブラリは不要。
+
+  function inflateRaw(bytes) {
+    var ds = new DecompressionStream('deflate-raw');
+    var stream = new Blob([bytes]).stream().pipeThrough(ds);
+    return new Response(stream).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+
+  function unzip(buf, wanted) {
+    var dv = new DataView(buf), u8 = new Uint8Array(buf), n = buf.byteLength;
+
+    // 末尾から End of Central Directory を探す
+    var eocd = -1, floor = Math.max(0, n - 65557);
+    for (var i = n - 22; i >= floor; i--) {
+      if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('NOT_ZIP');
+
+    var count = dv.getUint16(eocd + 10, true);
+    var off = dv.getUint32(eocd + 16, true);
+    if (off === 0xffffffff) throw new Error('ZIP64');
+
+    var entries = [];
+    for (var k = 0; k < count && off + 46 <= n; k++) {
+      if (dv.getUint32(off, true) !== 0x02014b50) break;
+      var method = dv.getUint16(off + 10, true);
+      var compSize = dv.getUint32(off + 20, true);
+      var nameLen = dv.getUint16(off + 28, true);
+      var extraLen = dv.getUint16(off + 30, true);
+      var cmtLen = dv.getUint16(off + 32, true);
+      var lho = dv.getUint32(off + 42, true);
+      var name = td.decode(u8.subarray(off + 46, off + 46 + nameLen));
+      if (wanted(name)) entries.push({ name: name, method: method, compSize: compSize, lho: lho });
+      off += 46 + nameLen + extraLen + cmtLen;
+    }
+
+    var out = {};
+    return entries.reduce(function (chain, e) {
+      return chain.then(function () {
+        var lNameLen = dv.getUint16(e.lho + 26, true);
+        var lExtraLen = dv.getUint16(e.lho + 28, true);
+        var start = e.lho + 30 + lNameLen + lExtraLen;
+        var raw = u8.subarray(start, start + e.compSize);
+        if (e.method === 0) { out[e.name] = raw; return; }
+        return inflateRaw(raw).then(function (d) { out[e.name] = d; });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }
+
+  // ══ xlsx の読み取り ══════════════════════════════════════
+
+  function xml(bytes) {
+    var doc = new DOMParser().parseFromString(td.decode(bytes), 'application/xml');
+    if (doc.querySelector('parsererror')) throw new Error('BAD_XML');
+    return doc;
+  }
+
+  function colIndex(ref) {              // "AB12" -> 27
+    var c = 0;
+    for (var i = 0; i < ref.length; i++) {
+      var ch = ref.charCodeAt(i);
+      if (ch < 65 || ch > 90) break;
+      c = c * 26 + (ch - 64);
+    }
+    return c;
+  }
+
+  function readWorkbook(files) {
+    // 共有文字列
+    var shared = [];
+    if (files['xl/sharedStrings.xml']) {
+      var sdoc = xml(files['xl/sharedStrings.xml']);
+      var sis = sdoc.getElementsByTagName('si');
+      for (var i = 0; i < sis.length; i++) {
+        var ts = sis[i].getElementsByTagName('t'), s = '';
+        for (var j = 0; j < ts.length; j++) {
+          // <rPh> はExcelが自動で持つ「ふりがな」。本文に混ぜない
+          if (ts[j].parentNode.nodeName !== 'rPh') s += ts[j].textContent;
+        }
+        shared.push(s);
+      }
+    }
+
+    // シート名 → ファイル名（rels経由）
+    var rel = {};
+    if (files['xl/_rels/workbook.xml.rels']) {
+      var rdoc = xml(files['xl/_rels/workbook.xml.rels']);
+      var rs = rdoc.getElementsByTagName('Relationship');
+      for (var r = 0; r < rs.length; r++) {
+        rel[rs[r].getAttribute('Id')] = rs[r].getAttribute('Target').replace(/^\/?xl\//, '').replace(/^\.\//, '');
+      }
+    }
+
+    var order = [];
+    if (files['xl/workbook.xml']) {
+      var wdoc = xml(files['xl/workbook.xml']);
+      var shs = wdoc.getElementsByTagName('sheet');
+      for (var m = 0; m < shs.length; m++) {
+        var rid = shs[m].getAttribute('r:id') || shs[m].getAttribute('id');
+        order.push({ name: shs[m].getAttribute('name') || ('シート' + (m + 1)), path: rel[rid] });
+      }
+    }
+    if (!order.length) {
+      Object.keys(files).filter(function (k) { return /^xl\/worksheets\/sheet\d+\.xml$/.test(k); })
+        .sort().forEach(function (k, i) { order.push({ name: 'シート' + (i + 1), path: k.replace('xl/', '') }); });
+    }
+
+    return order.map(function (s) {
+      var key = 'xl/' + s.path;
+      if (!files[key]) return null;
+      return readSheet(s.name, xml(files[key]), shared);
+    }).filter(Boolean);
+  }
+
+  function readSheet(name, doc, shared) {
+    var rows = [], maxCol = 0, manual = 0, formula = 0;
+    var els = doc.getElementsByTagName('row');
+
+    for (var i = 0; i < els.length; i++) {
+      // 空行は <row> 要素ごと省略されるので、r属性の行番号で配置する。
+      // 順番どおりに詰めると、表の途中の空行を見落とす。
+      var rnum = parseInt(els[i].getAttribute('r'), 10);
+      var slot = isNaN(rnum) ? rows.length : rnum - 1;
+
+      var cells = els[i].getElementsByTagName('c'), vals = [];
+      for (var j = 0; j < cells.length; j++) {
+        var c = cells[j];
+        var ci = colIndex(c.getAttribute('r') || '');
+        if (ci > maxCol) maxCol = ci;
+
+        var isF = c.getElementsByTagName('f').length > 0;
+        var t = c.getAttribute('t');
+        var v = '';
+        if (t === 'inlineStr') {
+          var it = c.getElementsByTagName('t');
+          for (var q = 0; q < it.length; q++) v += it[q].textContent;
+        } else {
+          var vn = c.getElementsByTagName('v')[0];
+          v = vn ? vn.textContent : '';
+          if (t === 's' && v !== '') v = shared[+v] != null ? shared[+v] : '';
+        }
+
+        if (isF) formula++;
+        else if (v !== '') manual++;
+
+        if (ci > 0) vals[ci - 1] = { v: v, t: t, f: isF };
+      }
+      rows[slot] = vals;
+    }
+
+    var merges = doc.getElementsByTagName('mergeCell').length;
+    return { name: name, rows: rows, maxCol: maxCol, manual: manual, formula: formula, merges: merges };
+  }
+
+  // ══ 解析 ════════════════════════════════════════════════
+
+  // 文字列セルの型は書き出し元によって変わる。Excel本体は共有文字列 t="s"、
+  // ライブラリ生成のファイルは t="inlineStr" や t="str" を使う。全部見る。
+  function isText(t) { return t === 's' || t === 'inlineStr' || t === 'str'; }
+  function textish(x) { return x && x.v !== '' && isText(x.t); }
+
+  function headerRow(sheet) {
+    var best = -1, bestScore = 0;
+    var limit = Math.min(10, sheet.rows.length);
+    for (var i = 0; i < limit; i++) {
+      var row = sheet.rows[i] || [], filled = 0, text = 0;
+      for (var j = 0; j < row.length; j++) {
+        if (row[j] && row[j].v !== '') { filled++; if (textish(row[j])) text++; }
+      }
+      if (filled < 3) continue;
+      var score = (text / filled) * filled;
+      if (score > bestScore) { bestScore = score; best = i; }
+    }
+    return best;                       // 0始まり。-1 は見つからず
+  }
+
+  function headers(sheet, hr) {
+    if (hr < 0) return [];
+    return (sheet.rows[hr] || []).map(function (c) { return c && c.v !== '' ? String(c.v).trim() : ''; })
+                                 .filter(function (s) { return s !== ''; });
+  }
+
+  function overlap(a, b) {             // 文字集合の重なり（表記ゆれ検出用）
+    var A = {}, hit = 0, na = 0, nb = 0, i;
+    for (i = 0; i < a.length; i++) if (!A[a[i]]) { A[a[i]] = 1; na++; }
+    var B = {};
+    for (i = 0; i < b.length; i++) if (!B[b[i]]) { B[b[i]] = 1; nb++; }
+    for (var k in B) if (A[k]) hit++;
+    return hit / Math.max(1, Math.min(na, nb));
+  }
+
+  var NUMLIKE = /^[¥￥]?-?[\d０-９][\d０-９,，.]*\s*(円|個|件|人|%|％)?$/;
+
+  function analyze(sheets) {
+    var manual = 0, formula = 0, dataRows = 0, merges = 0;
+    var blankGaps = 0, offsetHeaders = 0, strNums = 0, dupRows = 0;
+    var allHeaders = [], perSheet = [];
+
+    sheets.forEach(function (s) {
+      manual += s.manual; formula += s.formula; merges += s.merges;
+
+      var hr = headerRow(s);
+      if (hr > 0) offsetHeaders++;
+      var hs = headers(s, hr);
+      hs.forEach(function (h) { if (allHeaders.indexOf(h) < 0) allHeaders.push(h); });
+
+      // データ行・表中の空行・重複行
+      var seen = {}, first = -1, lastIdx = -1, blanks = [], nRows = 0;
+      for (var i = (hr < 0 ? 0 : hr + 1); i < s.rows.length; i++) {
+        var row = s.rows[i] || [];
+        var vals = row.map(function (c) { return c ? String(c.v).trim() : ''; });
+        var key = JSON.stringify(vals);
+        // 罫線や色だけが付いた空セルの行も「空行」として扱う
+        var empty = vals.join('') === '';
+        if (empty) { blanks.push(i); continue; }
+        if (first < 0) first = i;
+        lastIdx = i;
+        dataRows++; nRows++;
+        if (seen[key]) dupRows++; else seen[key] = 1;
+
+        // 数値であるべきなのに文字列のセル
+        for (var j = 0; j < row.length; j++) {
+          var c = row[j];
+          if (c && isText(c.t) && c.v !== '' && NUMLIKE.test(String(c.v)) && /[\d０-９]/.test(String(c.v))) strNums++;
+        }
+      }
+      blankGaps += blanks.filter(function (b) { return b > first && b < lastIdx; }).length;
+
+      perSheet.push({
+        name: s.name,
+        rows: nRows,
+        cols: s.maxCol, manual: s.manual, formula: s.formula,
+        header: hr < 0 ? '見つからず' : (hr + 1) + '行目'
+      });
+    });
+
+    // 表記ゆれ（似ているが一致しない列名）
+    var variants = [];
+    for (var a = 0; a < allHeaders.length; a++) {
+      for (var b = a + 1; b < allHeaders.length; b++) {
+        var x = allHeaders[a], y = allHeaders[b];
+        if (x === y || x.length < 2 || y.length < 2) continue;
+        if (overlap(x, y) >= 0.6) variants.push(x + ' / ' + y);
+      }
+    }
+
+    return {
+      manual: manual, formula: formula, dataRows: dataRows, sheets: sheets.length,
+      merges: merges, blankGaps: blankGaps, offsetHeaders: offsetHeaders,
+      strNums: strNums, dupRows: dupRows, variants: variants, perSheet: perSheet
+    };
+  }
+
+  // ══ 判定 ════════════════════════════════════════════════
+
+  function judge(a) {
+    var issues = [], penalty = 0;
+
+    function add(sev, w, title, detail, who) {
+      issues.push({ sev: sev, t: title, d: detail, w: who }); penalty += w;
+    }
+
+    if (a.merges > 0)
+      add(a.merges > 10 ? 'high' : 'mid', a.merges > 10 ? 20 : 12,
+          '結合セルが ' + a.merges + ' 箇所',
+          '結合されたセルは、プログラムから見ると片方が空になります。表の途中にあると読み取りが崩れます。',
+          'コード側で解除してから処理します。手作業で直す必要はありません。');
+
+    if (a.offsetHeaders > 0)
+      add('mid', 10,
+          'ヘッダーが1行目にないシートが ' + a.offsetHeaders + ' 枚',
+          '上に説明文やタイトル行が入っています。読み取り開始位置が固定できません。',
+          'コード側でヘッダー行を自動検出します。');
+
+    if (a.blankGaps > 0)
+      add('mid', 10,
+          '表の途中に空行が ' + a.blankGaps + ' 行',
+          '空行があると、そこで表が終わったと判断されて以降が読み飛ばされます。',
+          'コード側で除去します。');
+
+    if (a.strNums > 0)
+      add(a.strNums > 50 ? 'high' : 'mid', a.strNums > 50 ? 18 : 12,
+          '数値が文字列として入っているセルが ' + a.strNums + ' 個',
+          '「48,000」「1000円」のような入力です。見た目は数値ですが、合計を取ると0になります。',
+          'コード側で数値に変換します。集計ミスの温床なので、優先度は高めです。');
+
+    if (a.variants.length > 0)
+      add('mid', 10,
+          '似ているが一致しない列名が ' + a.variants.length + ' 組',
+          '例: ' + a.variants.slice(0, 3).join(' ／ ') + '。同じ意味の列が別名で使われています。',
+          'AIに解釈させる部分です。ルールで書くと際限がありません。');
+
+    if (a.dupRows > 0)
+      add(a.dupRows > 20 ? 'high' : 'low', a.dupRows > 20 ? 12 : 4,
+          '内容が完全に重複している行が ' + a.dupRows + ' 行',
+          '転記の重複か、意図的な同一データかの判別が必要です。',
+          'コード側で検出し、扱いを決めます。');
+
+    if (a.sheets >= 5)
+      add('low', 8,
+          'シートが ' + a.sheets + ' 枚',
+          '月別・拠点別にシートが分かれていると、同じ手作業が枚数ぶん繰り返されています。',
+          'まとめて処理できるので、枚数が多いほど自動化の効果が大きくなります。');
+
+    if (!issues.length)
+      issues.push({ sev: 'low', t: '構造上の問題は見つかりませんでした', d: '整った表です。そのまま自動化に進めます。', w: '' });
+
+    // 手作業量
+    var volume = a.manual >= 2000 ? 'large' : a.manual >= 300 ? 'mid' : 'small';
+    var messy = penalty >= 35 ? 'high' : penalty >= 15 ? 'mid' : 'low';
+
+    var cls, label, note;
+    if (volume === 'small') {
+      cls = 'v-bad'; label = '効果は限定的';
+      note = '手入力されたセルが' + a.manual.toLocaleString('ja-JP') + '個と少なめです。自動化しても、浮く時間より保守の手間が上回る可能性があります。もっと手作業の多いファイルを対象にしてください。';
+    } else if (messy === 'high') {
+      cls = 'v-warn'; label = '効果は大きい／下ごしらえが必要';
+      note = '手作業の量は十分ですが、構造の崩れが多く、そのままでは読み取れません。下の項目を先に整えれば自動化できます。工数は1.5倍ほど見ておいてください。';
+    } else if (volume === 'large') {
+      cls = 'v-good'; label = 'すぐ自動化できます';
+      note = '手作業の量が多く、構造も大きくは崩れていません。効果が出やすい典型的なファイルです。';
+    } else {
+      cls = 'v-good'; label = '自動化に向いています';
+      note = '構造は素直で、手作業もそれなりの量があります。まずはこのファイルから着手するのが安全です。';
+    }
+
+    return { issues: issues, cls: cls, label: label, note: note, penalty: penalty };
+  }
+
+  // ══ 表示 ════════════════════════════════════════════════
+
+  function render(a, v) {
+    $('vLabel').textContent = v.label;
+    $('vNote').textContent = v.note;
+    $('verdict').className = 'verdict ' + v.cls;
+
+    $('sManual').textContent = a.manual.toLocaleString('ja-JP');
+    $('sFormula').textContent = a.formula.toLocaleString('ja-JP');
+    $('sSheets').textContent = a.sheets;
+    $('sRows').textContent = a.dataRows.toLocaleString('ja-JP');
+
+    var sevName = { high: '要対応', mid: '注意', low: '参考' };
+    $('issues').innerHTML = v.issues.map(function (i) {
+      return '<div class="issue ' + i.sev + '">' +
+             '<div class="t">' + esc(i.t) + '<span class="chip ' + i.sev + '">' + sevName[i.sev] + '</span></div>' +
+             '<div class="d">' + esc(i.d) + '</div>' +
+             (i.w ? '<div class="w"><b>対処 →</b> ' + esc(i.w) + '</div>' : '') +
+             '</div>';
+    }).join('');
+
+    var ai = [], code = [];
+    if (a.variants.length) ai.push('列名の解釈（' + a.variants.length + '組の表記ゆれ）');
+    ai.push('辞書にない表記ゆれの名寄せ');
+    if (a.dataRows > 0) ai.push('異常値に対するコメントの生成');
+    if (a.merges) code.push('結合セルの解除');
+    if (a.offsetHeaders) code.push('ヘッダー行の自動検出');
+    if (a.blankGaps) code.push('空行の除去');
+    if (a.strNums) code.push('文字列→数値の変換');
+    if (a.dupRows) code.push('重複行の検出');
+    code.push('会社名の表記の統一（㈱／株式会社など）');
+    code.push('集計・計算');
+    code.push('帳票への出力');
+
+    $('forAI').innerHTML = ai.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+    $('forCode').innerHTML = code.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('');
+
+    $('sheetRows').innerHTML = a.perSheet.map(function (s) {
+      return '<tr><td>' + esc(s.name) + '</td><td class="n">' + s.rows + '</td><td class="n">' + s.cols +
+             '</td><td class="n">' + s.manual.toLocaleString('ja-JP') + '</td><td class="n">' +
+             s.formula.toLocaleString('ja-JP') + '</td><td>' + esc(s.header) + '</td></tr>';
+    }).join('');
+
+    last = { a: a, v: v };
+    $('result').hidden = false;
+  }
+
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  // ══ 入力 ════════════════════════════════════════════════
+
+  var ERRORS = {
+    NOT_ZIP: 'このファイルはxlsx形式として読めませんでした。古い .xls 形式の場合は、Excelで開いて「名前を付けて保存」から .xlsx を選んでください。',
+    OLD_XLS: '古い .xls 形式か、パスワード付きのファイルです。Excelで開き、パスワードを外して「名前を付けて保存」から .xlsx を選び直してください。',
+    ZIP64: 'ファイルが大きすぎるか、特殊な圧縮形式です。シートを分割して試してください。',
+    BAD_XML: 'ファイルの中身を読み取れませんでした。破損しているか、暗号化されている可能性があります。',
+    NO_SHEET: 'シートが見つかりませんでした。空のファイルではないか確認してください。'
+  };
+
+  function handle(file) {
+    if (!file) return;
+    $('error').hidden = true;
+    $('result').hidden = true;
+    $('status').hidden = false;
+    $('status').textContent = '読み込んでいます…';
+
+    if (file.size > 30 * 1024 * 1024) {
+      fail('ファイルが30MBを超えています。処理が重くなるため、シートを分けて試してください。');
+      return;
+    }
+
+    file.arrayBuffer().then(function (buf) {
+      var head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
+      if (head[0] === 0xd0 && head[1] === 0xcf) throw new Error('OLD_XLS');
+
+      return unzip(buf, function (n) {
+        return n === 'xl/workbook.xml' || n === 'xl/sharedStrings.xml' ||
+               n === 'xl/_rels/workbook.xml.rels' || /^xl\/worksheets\/sheet[^\/]+\.xml$/.test(n);
+      });
+    }).then(function (files) {
+      $('status').textContent = '解析しています…';
+      var sheets = readWorkbook(files);
+      if (!sheets.length) throw new Error('NO_SHEET');
+      var a = analyze(sheets);
+      render(a, judge(a));
+      $('status').hidden = true;
+      $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }).catch(function (e) {
+      fail(ERRORS[e.message] || 'ファイルを読み取れませんでした。xlsx形式か確認してください。');
+    });
+  }
+
+  function fail(msg) {
+    $('status').hidden = true;
+    $('error').hidden = false;
+    $('error').textContent = msg;
+  }
+
+  var drop = $('drop');
+  drop.addEventListener('click', function () { $('file').click(); });
+  drop.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); }
+  });
+  $('file').addEventListener('change', function (e) { handle(e.target.files[0]); });
+
+  ['dragenter', 'dragover'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add('over'); });
+  });
+  ['dragleave', 'drop'].forEach(function (ev) {
+    drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    if (e.dataTransfer.files && e.dataTransfer.files.length) handle(e.dataTransfer.files[0]);
+  });
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) { e.preventDefault(); });
+
+  $('copy').addEventListener('click', function () {
+    if (!last) return;
+    var a = last.a, v = last.v;
+    var t = '【Excel自動化診断の結果】\n' +
+      '判定: ' + v.label + '\n' +
+      '手入力されたセル: ' + a.manual.toLocaleString('ja-JP') + '個 / 数式: ' + a.formula.toLocaleString('ja-JP') + '個\n' +
+      'シート' + a.sheets + '枚 / データ' + a.dataRows.toLocaleString('ja-JP') + '行\n\n' +
+      '検出された項目:\n' +
+      v.issues.map(function (i) { return '・' + i.t; }).join('\n');
+    var b = $('copy'), orig = b.textContent;
+    var done = function () { b.textContent = 'コピーしました'; setTimeout(function () { b.textContent = orig; }, 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(done, function () { window.prompt('コピーしてください', t); });
+    else window.prompt('コピーしてください', t);
+  });
+})();
+</script>
+</body>
+</html>

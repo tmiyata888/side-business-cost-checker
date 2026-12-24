@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>業務棚卸しマップ｜どの手作業から自動化すべきか</title>
+<meta name="description" content="手作業の業務を並べて、どれから自動化すべきかを2軸で判定します。年間で消えている金額と、実装のしやすさから優先順位を出し、まとめて依頼する場合の費用の目安まで計算します。業務の例12種つき。" />
+<meta name="robots" content="index, follow" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="業務棚卸しマップ" />
+<meta property="og:description" content="手作業の業務を並べて、どれから自動化すべきかを2軸で判定します。" />
+<style>
+  :root {
+    --bg:#f9fafb; --card:#fff; --line:#e5e7eb; --text:#1f2937;
+    --muted:#6b7280; --faint:#9ca3af;
+    --brand:#1d4ed8; --brand-soft:#eff6ff;
+    --good:#15803d; --good-bg:#f0fdf4; --good-line:#bbf7d0;
+    --warn:#a16207; --warn-bg:#fefce8; --warn-line:#fde68a;
+    --bad:#b91c1c;  --bad-bg:#fef2f2;  --bad-line:#fecaca;
+
+    /* チャート専用トークン（検証済み: 明暗とも全チェック通過） */
+    --viz-surface:#ffffff;
+    --viz-dot:#2a78d6;
+    --viz-grid:#e1e0d9;
+    --viz-axis:#c3c2b7;
+    --viz-ink:#52514e;
+    --viz-mute:#898781;
+    --viz-zone:rgba(11,11,11,.035);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#111418; --card:#191d22; --line:#2b3138; --text:#e8eaed;
+      --muted:#9aa3ab; --faint:#79828a; --brand:#4f83e8; --brand-soft:#1a2536;
+      --good:#6ee7a8; --good-bg:#12251c; --good-line:#1f4634;
+      --warn:#f0c164; --warn-bg:#2a2313; --warn-line:#4d3f17;
+      --bad:#f28b82;  --bad-bg:#2b1817;  --bad-line:#542524;
+
+      --viz-surface:#191d22;
+      --viz-dot:#3987e5;
+      --viz-grid:#2c2c2a;
+      --viz-axis:#383835;
+      --viz-ink:#c3c2b7;
+      --viz-mute:#898781;
+      --viz-zone:rgba(255,255,255,.04);
+    }
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--text); line-height:1.8;
+    font-family:'Hiragino Sans','Hiragino Kaku Gothic ProN','Yu Gothic','Noto Sans JP',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:46rem; margin:0 auto; padding:2rem 1rem 4rem; }
+  header { text-align:center; margin-bottom:1.5rem; }
+  h1 { font-size:1.4rem; margin:0 0 .6rem; }
+  header p { color:var(--muted); font-size:.875rem; margin:0; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:1.5rem; margin-bottom:1.25rem; }
+  .card > h2 { font-size:1rem; margin:0 0 1rem; }
+
+  .wage { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; font-size:.875rem; margin-bottom:1.1rem; }
+  .wage input { width:7rem; }
+  .wage .hint { color:var(--faint); font-size:.75rem; }
+
+  .rows, #rows { display:grid; gap:.5rem; }
+  .cell { display:block; }
+  .cell span { display:none; }
+  tbody td:first-child { min-width:9rem; }
+  .row {
+    display:grid; grid-template-columns:1fr 4.5rem 4.5rem 1fr 1fr 2rem;
+    gap:.4rem; align-items:center;
+  }
+  .row.head { font-size:.6875rem; color:var(--muted); font-weight:600; letter-spacing:.03em; }
+  .row.head span { padding:0 .2rem; }
+  @media (max-width:40rem) {
+    .row { grid-template-columns:1fr 1fr; grid-template-areas:"name name" "freq mins" "reg fmt" "del del"; }
+    .row.head { display:none; }
+    .row > :nth-child(1) { grid-area:name; } .row > :nth-child(2) { grid-area:freq; }
+    .row > :nth-child(3) { grid-area:mins; } .row > :nth-child(4) { grid-area:reg; }
+    .row > :nth-child(5) { grid-area:fmt; }  .row > :nth-child(6) { grid-area:del; }
+    .row { padding-bottom:.7rem; border-bottom:1px solid var(--line); }
+    .del { width:100%; }
+    .cell span { display:block; font-size:.6875rem; color:var(--muted); }
+  }
+  input, select {
+    width:100%; padding:.5rem .6rem; font-size:.9375rem; font-family:inherit;
+    color:inherit; background:var(--card); border:1px solid #d1d5db; border-radius:.4rem;
+  }
+  @media (prefers-color-scheme: dark) { input, select { border-color:#3a424a; } }
+  input:focus, select:focus { outline:none; border-color:#60a5fa; box-shadow:0 0 0 3px rgba(96,165,250,.35); }
+  .del {
+    background:none; border:none; color:var(--faint); font-size:1.1rem; cursor:pointer;
+    padding:.2rem; border-radius:.3rem; line-height:1;
+  }
+  .del:hover { color:var(--bad); background:var(--bad-bg); }
+
+  button.add {
+    margin-top:.9rem; width:100%; padding:.65rem; font-family:inherit; font-size:.875rem;
+    font-weight:600; border:1px dashed var(--line); border-radius:.5rem;
+    background:none; color:var(--brand); cursor:pointer;
+  }
+  button.add:hover { background:var(--brand-soft); border-style:solid; }
+  button:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+
+  .lead { font-size:.8125rem; color:var(--muted); margin:-.4rem 0 1rem; }
+  .btns { display:grid; grid-template-columns:2fr 1fr; gap:.6rem; }
+  .ex { margin-top:1.25rem; padding-top:1.1rem; border-top:1px solid var(--line); }
+  .ex h3 { font-size:.875rem; margin:0 0 .15rem; }
+  .ex p { font-size:.75rem; color:var(--muted); margin:0 0 .7rem; }
+  .exg { display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; margin-bottom:.55rem; }
+  .exg span { font-size:.75rem; color:var(--muted); width:5.5rem; flex:none; }
+  .exg button { font-family:inherit; font-size:.8125rem; padding:.35rem .7rem; border:1px solid var(--line);
+    border-radius:999px; background:none; color:inherit; cursor:pointer; }
+  .exg button:hover { background:var(--brand-soft); border-color:var(--brand); }
+  @media (max-width:34rem) { .exg span { width:100%; } }
+
+  .totals { display:grid; grid-template-columns:1fr 1fr 1fr; gap:.75rem; margin-bottom:1.25rem; }
+  @media (max-width:34rem) { .totals { grid-template-columns:1fr; } }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:1rem; text-align:center; }
+  .tile .k { font-size:.75rem; color:var(--muted); }
+  .tile .v { font-size:1.5rem; font-weight:700; line-height:1.3; }
+  .tile .s { font-size:.6875rem; color:var(--faint); }
+
+  /* ── チャート ─────────────────────────────── */
+  .chart { background:var(--viz-surface); border:1px solid var(--line); border-radius:.75rem; padding:1.1rem .9rem .6rem; margin-bottom:1.25rem; position:relative; }
+  .chart h2 { font-size:.9375rem; margin:0 0 .1rem; padding:0 .4rem; }
+  .chart .sub { font-size:.75rem; color:var(--muted); margin:0 0 .5rem; padding:0 .4rem; }
+  svg { display:block; width:100%; min-width:600px; height:auto; }
+  .zone { fill:var(--viz-zone); }
+  .grid { stroke:var(--viz-grid); stroke-width:1; }
+  .axis { stroke:var(--viz-axis); stroke-width:1; }
+  .tick { fill:var(--viz-mute); font-size:10px; }
+  .zlabel { fill:var(--viz-mute); font-size:10.5px; font-weight:700; }
+  .dot { fill:var(--viz-dot); stroke:var(--viz-surface); stroke-width:2; }
+  .dlabel { fill:var(--viz-ink); font-size:11px; }
+  .hit { fill:transparent; cursor:pointer; }
+  .tip {
+    position:absolute; pointer-events:none; z-index:5;
+    background:var(--card); color:var(--text); border:1px solid var(--line);
+    border-radius:.4rem; padding:.5rem .7rem; font-size:.75rem; line-height:1.7;
+    box-shadow:0 4px 14px rgba(0,0,0,.13); white-space:nowrap;
+  }
+  .tip b { display:block; font-size:.8125rem; }
+
+  table { border-collapse:collapse; width:100%; font-size:.8125rem; }
+  th, td { padding:.55rem .5rem; border-bottom:1px solid var(--line); text-align:left; }
+  th { font-size:.6875rem; color:var(--muted); font-weight:600; }
+  td.n, th.n { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .scroll { overflow-x:auto; }
+  .badge { font-size:.6875rem; font-weight:700; padding:.1rem .45rem; border-radius:999px; border:1px solid; white-space:nowrap; }
+  .b1 { color:var(--good); border-color:var(--good-line); background:var(--good-bg); }
+  .b2 { color:var(--warn); border-color:var(--warn-line); background:var(--warn-bg); }
+  .b3 { color:var(--brand); border-color:var(--line); background:var(--brand-soft); }
+  .b4, .b5 { color:var(--muted); border-color:var(--line); }
+
+  .advice { border-radius:.5rem; border:1px solid; padding:.9rem 1.1rem; font-size:.875rem; margin-top:1rem; }
+  .advice.ok { background:var(--good-bg); border-color:var(--good-line); color:var(--good); }
+  .advice.warn { background:var(--warn-bg); border-color:var(--warn-line); color:var(--warn); }
+  .advice b { display:block; margin-bottom:.2rem; }
+
+  h3.p { font-size:.9375rem; margin:1.5rem 0 .4rem; }
+  h3.p:first-child { margin-top:0; }
+  .prose p { font-size:.875rem; color:var(--muted); margin:0 0 .75rem; }
+  .prose p:last-child { margin-bottom:0; }
+  .prose strong { color:var(--text); }
+
+  footer { text-align:center; font-size:.75rem; color:var(--faint); margin-top:2rem; }
+  footer a { color:var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <h1>業務棚卸しマップ</h1>
+    <p>手作業を並べて、どれから自動化すべきかを判定します。</p>
+  </header>
+
+  <div class="card">
+    <h2>手作業の一覧</h2>
+    <p class="lead">最初の4件はサンプルです。「すべて消す」で空にして、下の例から近いものを選んでください。</p>
+    <div class="wage">
+      <label for="wage">担当者の時給</label>
+      <input type="number" id="wage" value="3000" min="0" />
+      <span>円</span>
+      <span class="hint">社会保険料込み。年収400万円で約2,600〜3,000円</span>
+    </div>
+
+    <div class="rows">
+      <div class="row head">
+        <span>業務名</span><span>月の回数</span><span>1回の分</span><span>やり方</span><span>データの形</span><span></span>
+      </div>
+      <div id="rows"></div>
+    </div>
+    <div class="btns">
+      <button type="button" class="add" id="add">＋ 業務を追加</button>
+      <button type="button" class="add" id="clear">すべて消す</button>
+    </div>
+    <div class="ex">
+      <h3>思いつかないときは、例から選ぶ</h3>
+      <p>押すと一覧に加わります。回数と時間は、実際の数字を入れてください。</p>
+      <div id="ex"></div>
+    </div>
+  </div>
+
+  <div class="totals">
+    <div class="tile"><div class="k">年間の作業時間</div><div class="v" id="tHours">—</div><div class="s">時間</div></div>
+    <div class="tile"><div class="k">年間の人件費</div><div class="v" id="tCost">—</div><div class="s">円</div></div>
+    <div class="tile"><div class="k">自動化の対象</div><div class="v" id="tTargets">—</div><div class="s">件</div></div>
+  </div>
+
+  <div class="chart">
+    <h2>優先順位マップ</h2>
+    <p class="sub">右上にあるものから着手します。右下は単体では割に合わないので、まとめて進めます。</p>
+    <div class="scroll">
+    <svg id="svg" viewBox="0 0 640 430" role="img" aria-labelledby="svgTitle">
+      <title id="svgTitle">縦軸が年間の削減額、横軸が実装のしやすさ。各点が1つの業務。</title>
+    </svg>
+    </div>
+    <div class="tip" id="tip" hidden></div>
+  </div>
+
+  <div class="card">
+    <h2>優先順位</h2>
+    <div class="scroll">
+      <table>
+        <thead><tr>
+          <th>業務</th><th class="n">年間時間</th><th class="n">年間金額</th><th class="n">作りやすさ</th><th>判定</th>
+        </tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="advice"></div>
+  </div>
+
+  <div class="card prose">
+    <h3 class="p">なぜ2軸で見るのか</h3>
+    <p><strong>金額が大きくても、毎回やり方が違う業務は自動化しにくい。</strong>逆に、金額が小さくても手順の決まった作業なら、他とまとめて片づけられます。金額と作りやすさを同時に見るのはこのためです。</p>
+
+    <h3 class="p">右下の業務を捨てない</h3>
+    <p>1つだけでは年間20万円に届かない業務でも、作りやすいものは似た仕組みを使い回せます。<strong>単体で見送らず、いくつかまとめて考えてください。</strong></p>
+
+    <h3 class="p">線の引き方</h3>
+    <p>年間20万円、作りやすさ50という境目と、初回は年間削減額の3分の1・月額は浮く金額の25%という計算は、<strong>統計ではなくこのツールの目安です。</strong></p>
+
+    <h3 class="p">「やり方」の見分け方</h3>
+    <p><strong>毎回同じ</strong>は、手順書が書ける業務です。<strong>だいたい同じ</strong>は、例外が月に数回ある程度。<strong>毎回違う</strong>は、担当者がその都度判断している業務で、自動化の対象になりません。判断そのものを仕組みにするのは、別の難易度の話になります。</p>
+  </div>
+
+  <footer>
+    <p>この診断は簡易的な目安です。実際の判断では、担当者の負担軽減やミスの削減といった金額換算しにくい効果も考慮してください。</p>
+    <p><a href="./excel-check.html">Excel自動化診断</a>　／　<a href="./excel-roi.html">コスト診断</a>　／　<a href="./index.html">副業固定費診断</a></p>
+  </footer>
+
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var yen = function (n) { return Math.round(n).toLocaleString('ja-JP'); };
+  var man = function (n) { return (n / 10000).toFixed(n >= 100000 ? 0 : 1) + '万'; };
+
+  var LINE_MONEY = 200000;   // 年間20万円。単体で案件になる下限
+  var LINE_EASE = 50;        // 作りやすさの中間
+
+  var tasks = [
+    { name: '月次の店舗別売上集計', freq: 4,  mins: 180, reg: 3, fmt: 3 },
+    { name: '請求書のデータ入力',   freq: 20, mins: 25,  reg: 3, fmt: 2 },
+    { name: '週次の在庫チェック',   freq: 4,  mins: 40,  reg: 2, fmt: 3 },
+    { name: 'クレーム対応の記録',   freq: 8,  mins: 30,  reg: 1, fmt: 2 }
+  ];
+
+  // 業務の例: [業務名, やり方, データの形]。回数と時間は人によって違うので入れない
+  var EXAMPLES = [
+    ['経理', [['請求書の内容をExcelに入力', 3, 2], ['入金と請求の突き合わせ', 3, 3], ['経費精算の確認と集計', 2, 2]]],
+    ['営業', [['店舗別・担当者別の売上集計', 3, 3], ['注文書の転記', 3, 2], ['問い合わせメールの一覧化', 2, 2]]],
+    ['総務・人事', [['勤怠データの締め集計', 3, 3], ['応募者情報の一覧化', 2, 2], ['アンケートの分類と集計', 2, 3]]],
+    ['現場・管理', [['在庫表の更新', 3, 3], ['紙の日報・点検表の転記', 2, 1], ['月次報告書の定型部分', 3, 3]]]
+  ];
+  $('ex').innerHTML = EXAMPLES.map(function (g, gi) {
+    return '<div class="exg"><span>' + g[0] + '</span>' + g[1].map(function (x, xi) {
+      return '<button type="button" data-g="' + gi + '" data-x="' + xi + '">' + x[0] + '</button>';
+    }).join('') + '</div>';
+  }).join('');
+  $('ex').addEventListener('click', function (e) {
+    var g = e.target.getAttribute('data-g');
+    if (g === null) return;
+    var x = EXAMPLES[+g][1][+e.target.getAttribute('data-x')];
+    tasks.push({ name: x[0], freq: '', mins: '', reg: x[1], fmt: x[2] });
+    drawRows(); compute();
+  });
+  $('clear').addEventListener('click', function () { tasks = []; drawRows(); compute(); });
+
+  // ── 入力欄 ────────────────────────────────
+  function drawRows() {
+    $('rows').innerHTML = tasks.map(function (t, i) {
+      return '<div class="row">' +
+        '<input type="text" value="' + esc(t.name) + '" data-i="' + i + '" data-k="name" placeholder="業務名" aria-label="業務名" />' +
+        '<label class="cell"><span>月の回数</span><input type="number" inputmode="numeric" value="' + t.freq + '" data-i="' + i + '" data-k="freq" min="0" /></label>' +
+        '<label class="cell"><span>1回の分</span><input type="number" inputmode="numeric" value="' + t.mins + '" data-i="' + i + '" data-k="mins" min="0" /></label>' +
+        '<label class="cell"><span>やり方</span><select data-i="' + i + '" data-k="reg">' +
+          opt(3, t.reg, '毎回同じ') + opt(2, t.reg, 'だいたい同じ') + opt(1, t.reg, '毎回違う') +
+        '</select></label>' +
+        '<label class="cell"><span>データの形</span><select data-i="' + i + '" data-k="fmt">' +
+          opt(3, t.fmt, 'Excel / CSV') + opt(2, t.fmt, 'PDF / メール') + opt(1, t.fmt, '紙 / 手書き') +
+        '</select></label>' +
+        '<button type="button" class="del" data-del="' + i + '" aria-label="削除">×</button>' +
+      '</div>';
+    }).join('');
+  }
+  function opt(v, cur, label) {
+    return '<option value="' + v + '"' + (v === cur ? ' selected' : '') + '>' + label + '</option>';
+  }
+  function esc(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  $('rows').addEventListener('input', function (e) {
+    var el = e.target, i = el.getAttribute('data-i'), k = el.getAttribute('data-k');
+    if (i === null) return;
+    tasks[+i][k] = k === 'name' ? el.value : Number(el.value) || 0;
+    compute();
+  });
+  $('rows').addEventListener('change', function (e) {
+    var el = e.target, i = el.getAttribute('data-i'), k = el.getAttribute('data-k');
+    if (i === null) return;
+    tasks[+i][k] = k === 'name' ? el.value : Number(el.value) || 0;
+    compute();
+  });
+  $('rows').addEventListener('click', function (e) {
+    var d = e.target.getAttribute && e.target.getAttribute('data-del');
+    if (d === null || d === undefined) return;
+    tasks.splice(+d, 1); drawRows(); compute();
+  });
+  $('add').addEventListener('click', function () {
+    tasks.push({ name: '', freq: 4, mins: 30, reg: 3, fmt: 3 });
+    drawRows(); compute();
+  });
+  $('wage').addEventListener('input', compute);
+
+  // ── 計算 ──────────────────────────────────
+  function derive() {
+    var wage = Number($('wage').value) || 0;
+    return tasks.map(function (t) {
+      var hours = t.freq * t.mins * 12 / 60;
+      var cost = hours * wage;
+      var ease = Math.max(0, Math.min(100, ((t.reg * 2 + t.fmt) - 3) / 6 * 100));
+      var q = hours <= 0 ? 5 : cost >= LINE_MONEY
+        ? (ease >= LINE_EASE ? 1 : 2)
+        : (ease >= LINE_EASE ? 3 : 4);
+      return { name: t.name || '(名称未設定)', hours: hours, cost: cost, ease: ease, q: q };
+    });
+  }
+
+  var QNAME = { 1: 'すぐ着手', 2: '下ごしらえ', 3: 'まとめて', 4: '見送り', 5: '未入力' };
+
+  function compute() {
+    var d = derive();
+    var hours = 0, cost = 0;
+    d.forEach(function (x) { hours += x.hours; cost += x.cost; });
+
+    // 対象＝すぐ着手＋まとめて（どちらも作れる業務）
+    var targets = d.filter(function (x) { return x.q === 1 || x.q === 3; });
+    var tCost = targets.reduce(function (s, x) { return s + x.cost; }, 0);
+
+    $('tHours').textContent = Math.round(hours).toLocaleString('ja-JP');
+    $('tCost').textContent = yen(cost);
+    $('tTargets').textContent = targets.length;
+
+    drawTable(d);
+    drawChart(d.filter(function (x) { return x.q !== 5; }));   // 回数か時間が空の業務は点にしない
+    drawAdvice(targets, tCost);
+  }
+
+  function drawTable(d) {
+    var sorted = d.slice().sort(function (a, b) { return a.q - b.q || b.cost - a.cost; });
+    $('tbody').innerHTML = sorted.map(function (x) {
+      return '<tr><td>' + esc(x.name) + '</td>' +
+        '<td class="n">' + Math.round(x.hours).toLocaleString('ja-JP') + '</td>' +
+        '<td class="n">' + yen(x.cost) + '</td>' +
+        '<td class="n">' + Math.round(x.ease) + '</td>' +
+        '<td><span class="badge b' + x.q + '">' + QNAME[x.q] + '</span></td></tr>';
+    }).join('');
+  }
+
+  function drawAdvice(targets, tCost) {
+    if (!targets.length) {
+      $('advice').innerHTML = '<div class="advice warn"><b>いま着手できる業務がありません</b>' +
+        '回数と時間が空のままか、やり方が毎回違う業務だけになっています。頻度が高く、手順の決まった作業を加えてください。</div>';
+      return;
+    }
+    var saved = tCost * 0.9;                 // 確認作業が1割残る前提
+    var maxMonthly = saved / 12 * 0.25;
+    var maxInitial = saved / 3;
+    var enough = maxMonthly >= 20000;
+
+    $('advice').innerHTML = '<div class="advice ' + (enough ? 'ok' : 'warn') + '">' +
+      '<b>' + targets.length + '件をまとめた場合の費用の上限（目安）</b>' +
+      '対象の年間削減額は約' + yen(saved) + '円です。' +
+      '初回は' + yen(maxInitial) + '円以下、月額は' + yen(maxMonthly) + '円以下が目安になります。' +
+      (enough
+        ? '月2万円の運用費をかけても、効果の4分の3以上が手元に残る規模です。'
+        : 'これを超える運用費をかけるなら、対象の業務を増やしてから検討してください。') +
+      '</div>';
+  }
+
+  // ── マップの描画 ───────────────────────────
+  var W = 640, H = 430, M = { t: 18, r: 22, b: 46, l: 62 };
+  var PW = W - M.l - M.r, PH = H - M.t - M.b;
+
+  function drawChart(d) {
+    var svg = $('svg');
+    var maxY = Math.max(LINE_MONEY * 1.6, Math.max.apply(null, d.map(function (x) { return x.cost; }).concat([0])) * 1.18);
+    // 作りやすさ0と100が枠線に重ならないよう、左右を10pxずつ内側に寄せる
+    var x = function (v) { return M.l + 10 + v / 100 * (PW - 20); };
+    var y = function (v) { return M.t + PH - (v / maxY) * PH; };
+
+    var s = ['<title id="svgTitle">縦軸が年間の削減額、横軸が実装のしやすさ。各点が1つの業務。</title>'];
+
+    // 象限の下敷き（右上と右下を薄く塗って「作れる側」を示す）
+    s.push('<rect class="zone" x="' + x(LINE_EASE) + '" y="' + M.t + '" width="' + (x(100) - x(LINE_EASE)) + '" height="' + PH + '" />');
+
+    // 目盛り
+    var steps = 4;
+    for (var i = 0; i <= steps; i++) {
+      var v = maxY / steps * i, yy = y(v);
+      s.push('<line class="grid" x1="' + M.l + '" y1="' + yy + '" x2="' + (W - M.r) + '" y2="' + yy + '" />');
+      s.push('<text class="tick" x="' + (M.l - 8) + '" y="' + (yy + 3.5) + '" text-anchor="end">' + (v === 0 ? '0' : man(v) + '円') + '</text>');
+    }
+    // 基準線（20万円・作りやすさ50）
+    s.push('<line class="axis" x1="' + M.l + '" y1="' + y(LINE_MONEY) + '" x2="' + (W - M.r) + '" y2="' + y(LINE_MONEY) + '" />');
+    s.push('<line class="axis" x1="' + x(LINE_EASE) + '" y1="' + M.t + '" x2="' + x(LINE_EASE) + '" y2="' + (M.t + PH) + '" />');
+    s.push('<line class="axis" x1="' + M.l + '" y1="' + (M.t + PH) + '" x2="' + (W - M.r) + '" y2="' + (M.t + PH) + '" />');
+
+    // 象限の見出し
+    s.push('<text class="zlabel" x="' + (x(100) - 6) + '" y="' + (M.t + 14) + '" text-anchor="end">すぐ着手</text>');
+    s.push('<text class="zlabel" x="' + (M.l + 6) + '" y="' + (M.t + 14) + '">下ごしらえが必要</text>');
+    s.push('<text class="zlabel" x="' + (x(100) - 6) + '" y="' + (M.t + PH - 8) + '" text-anchor="end">まとめて進める</text>');
+    s.push('<text class="zlabel" x="' + (M.l + 6) + '" y="' + (M.t + PH - 8) + '">見送り</text>');
+
+    // 軸ラベル
+    s.push('<text class="tick" x="' + (M.l + PW / 2) + '" y="' + (H - 16) + '" text-anchor="middle">作りやすさ →</text>');
+    s.push('<text class="tick" x="' + (M.l - 46) + '" y="' + (M.t + PH / 2) + '" transform="rotate(-90 ' + (M.l - 46) + ' ' + (M.t + PH / 2) + ')" text-anchor="middle">年間の金額 →</text>');
+
+    // 点。ラベルは重なりを避けて上下にずらす
+    var pts = d.map(function (t, i) { return { t: t, i: i, cx: x(t.ease), cy: y(t.cost) }; })
+               .sort(function (a, b) { return a.cy - b.cy; });
+    var lastY = -99;
+    pts.forEach(function (p) {
+      var ly = p.cy - 12;
+      if (ly - lastY < 13) ly = lastY + 13;
+      lastY = ly;
+      p.ly = ly;
+      p.anchor = p.cx + 11 + p.t.name.length * 11 > W - 4 ? 'end' : 'start';   // 右にはみ出す名前は左側に出す
+      p.lx = p.anchor === 'end' ? p.cx - 11 : p.cx + 11;
+    });
+
+    pts.forEach(function (p) {
+      s.push('<circle class="dot" cx="' + p.cx + '" cy="' + p.cy + '" r="7" />');
+      s.push('<text class="dlabel" x="' + p.lx + '" y="' + p.ly + '" text-anchor="' + p.anchor + '">' + esc(p.t.name) + '</text>');
+    });
+    // 当たり判定は別レイヤーで大きく（点を狙わせない）
+    pts.forEach(function (p) {
+      s.push('<circle class="hit" cx="' + p.cx + '" cy="' + p.cy + '" r="17" tabindex="0" ' +
+             'data-n="' + esc(p.t.name) + '" data-h="' + Math.round(p.t.hours) + '" ' +
+             'data-c="' + yen(p.t.cost) + '" data-e="' + Math.round(p.t.ease) + '" ' +
+             'data-q="' + QNAME[p.t.q] + '" />');
+    });
+
+    svg.innerHTML = s.join('');
+    bindTips();
+  }
+
+  function bindTips() {
+    var tip = $('tip'), box = tip.parentNode;
+    Array.prototype.forEach.call($('svg').querySelectorAll('.hit'), function (el) {
+      var show = function () {
+        tip.innerHTML = '<b>' + el.getAttribute('data-n') + '</b>' +
+          '年間 ' + el.getAttribute('data-h') + '時間 ／ ' + el.getAttribute('data-c') + '円<br />' +
+          '作りやすさ ' + el.getAttribute('data-e') + ' ／ ' + el.getAttribute('data-q');
+        tip.hidden = false;
+        var r = box.getBoundingClientRect(), b = el.getBoundingClientRect();
+        var left = b.left - r.left + b.width / 2;
+        tip.style.left = Math.max(6, Math.min(left - tip.offsetWidth / 2, r.width - tip.offsetWidth - 6)) + 'px';
+        tip.style.top = Math.max(4, b.top - r.top - tip.offsetHeight - 6) + 'px';
+      };
+      var hide = function () { tip.hidden = true; };
+      el.addEventListener('mouseenter', show);
+      el.addEventListener('mouseleave', hide);
+      el.addEventListener('focus', show);
+      el.addEventListener('blur', hide);
+    });
+  }
+
+  drawRows();
+  compute();
+  window.addEventListener('resize', function () { $('tip').hidden = true; });
+})();
+</script>
+</body>
+</html>

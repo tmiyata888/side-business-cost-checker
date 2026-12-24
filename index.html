@@ -1,221 +1,284 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>副業固定費診断アプリ</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
-  <style>
-    body { font-family: 'Hiragino Sans', 'Noto Sans JP', sans-serif; }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>副業固定費診断｜毎月何件売れば黒字になるかを計算します</title>
+<meta name="description" content="副業や小さな開業の固定費から、損益分岐点と必要な販売件数を計算します。初期費用の回収期間とリスク判定つき。入力は10項目、30秒で終わります。" />
+<meta name="robots" content="index, follow" />
+<link rel="canonical" href="https://tmiyata888.github.io/side-business-cost-checker/" />
+<meta property="og:type" content="website" />
+<meta property="og:title" content="副業固定費診断" />
+<meta property="og:description" content="毎月の固定費から、何件売れば黒字になるかがわかります。" />
+<style>
+  :root {
+    --bg:#f9fafb; --card:#fff; --line:#e5e7eb; --text:#1f2937;
+    --muted:#6b7280; --faint:#9ca3af;
+    --brand:#1d4ed8; --brand-soft:#eff6ff;
+    --good:#15803d; --good-bg:#f0fdf4; --good-line:#bbf7d0;
+    --warn:#a16207; --warn-bg:#fefce8; --warn-line:#fde68a;
+    --bad:#b91c1c;  --bad-bg:#fef2f2;  --bad-line:#fecaca;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#111418; --card:#191d22; --line:#2b3138; --text:#e8eaed;
+      --muted:#9aa3ab; --faint:#79828a; --brand:#4f83e8; --brand-soft:#1a2536;
+      --good:#6ee7a8; --good-bg:#12251c; --good-line:#1f4634;
+      --warn:#f0c164; --warn-bg:#2a2313; --warn-line:#4d3f17;
+      --bad:#f28b82;  --bad-bg:#2b1817;  --bad-line:#542524;
+    }
+  }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; background:var(--bg); color:var(--text); line-height:1.8;
+    font-family:'Hiragino Sans','Hiragino Kaku Gothic ProN','Yu Gothic','Noto Sans JP',system-ui,sans-serif;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap { max-width:34rem; margin:0 auto; padding:2rem 1rem 4rem; }
+  header { text-align:center; margin-bottom:2rem; }
+  h1 { font-size:1.5rem; line-height:1.45; margin:0 0 .75rem; }
+  header p { color:var(--muted); font-size:.875rem; margin:0; }
+
+  .card { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:1.5rem; margin-bottom:1.5rem; }
+  h2 { font-size:1.0625rem; margin:0 0 1.25rem; display:flex; align-items:center; gap:.5rem; }
+  .step {
+    width:1.75rem; height:1.75rem; flex:none; background:var(--brand-soft); color:var(--brand);
+    border-radius:999px; display:flex; align-items:center; justify-content:center;
+    font-size:.8125rem; font-weight:700;
+  }
+
+  .field { margin-bottom:1.125rem; }
+  .field:last-child { margin-bottom:0; }
+  label { display:block; font-size:.875rem; font-weight:600; margin-bottom:.35rem; }
+  .row { display:flex; align-items:center; gap:.5rem; }
+  input[type=number] {
+    width:100%; padding:.7rem .9rem; font-size:1.0625rem; font-family:inherit;
+    color:inherit; background:var(--card); border:1px solid #d1d5db; border-radius:.5rem;
+  }
+  @media (prefers-color-scheme: dark) { input[type=number] { border-color:#3a424a; } }
+  input:focus { outline:none; border-color:#60a5fa; box-shadow:0 0 0 3px rgba(96,165,250,.35); }
+  .unit { font-size:.8125rem; color:var(--muted); white-space:nowrap; }
+
+  button.go {
+    width:100%; padding:.95rem; font-family:inherit; font-size:1.0625rem; font-weight:700;
+    color:#fff; background:var(--brand); border:none; border-radius:.75rem; cursor:pointer;
+  }
+  button.go:hover { background:#1e40af; }
+  button:focus-visible { outline:3px solid #93c5fd; outline-offset:2px; }
+
+  .verdict { border-radius:.75rem; border:2px solid; padding:1.25rem; text-align:center; margin-bottom:1rem; }
+  .verdict p { margin:0; font-size:.8125rem; color:var(--muted); }
+  .verdict strong { display:block; font-size:1.75rem; margin-top:.15rem; }
+  .v-good { background:var(--good-bg); border-color:var(--good-line); } .v-good strong { color:var(--good); }
+  .v-warn { background:var(--warn-bg); border-color:var(--warn-line); } .v-warn strong { color:var(--warn); }
+  .v-bad  { background:var(--bad-bg);  border-color:var(--bad-line); }  .v-bad strong  { color:var(--bad); }
+
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:.75rem; margin-bottom:1rem; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:.9rem; text-align:center; }
+  .stat.wide { grid-column:1 / -1; }
+  .stat .k { font-size:.75rem; color:var(--muted); margin-bottom:.2rem; }
+  .stat .v { font-size:1.25rem; font-weight:700; font-variant-numeric:tabular-nums; }
+  .stat .s { font-size:.6875rem; color:var(--faint); }
+
+  .tips { background:var(--brand-soft); border:1px solid var(--line); border-radius:.75rem; padding:1.25rem; }
+  .tips h3 { font-size:.9375rem; margin:0 0 .6rem; color:var(--brand); }
+  .tips ul { margin:0; padding-left:1.2rem; font-size:.875rem; }
+  .tips li { margin-bottom:.4rem; }
+
+  .tools { display:grid; gap:.6rem; }
+  .tools a {
+    display:block; border:1px solid var(--line); border-radius:.6rem; padding:.85rem 1rem;
+    text-decoration:none; color:inherit;
+  }
+  .tools a:hover { background:var(--brand-soft); border-color:var(--brand); }
+  .tools b { display:block; font-size:.9375rem; color:var(--brand); }
+  .tools span { font-size:.8125rem; color:var(--muted); }
+
+  h3.p { font-size:.9375rem; margin:1.5rem 0 .4rem; }
+  h3.p:first-child { margin-top:0; }
+  .prose p { font-size:.875rem; color:var(--muted); margin:0 0 .75rem; }
+  .prose p:last-child { margin-bottom:0; }
+  .prose strong { color:var(--text); }
+
+  footer { text-align:center; font-size:.75rem; color:var(--faint); margin-top:2rem; }
+  [hidden] { display:none !important; }
+</style>
 </head>
-<body class="bg-gray-50 min-h-screen">
-  <div id="root"></div>
-  <script type="text/babel">
-    const { useState } = React;
+<body>
+<div class="wrap">
 
-    function App() {
-      const [initialCost, setInitialCost] = useState('');
-      const [rent, setRent] = useState('');
-      const [labor, setLabor] = useState('');
-      const [subscription, setSubscription] = useState('');
-      const [vehicle, setVehicle] = useState('');
-      const [advertising, setAdvertising] = useState('');
-      const [other, setOther] = useState('');
-      const [unitPrice, setUnitPrice] = useState('');
-      const [profitMargin, setProfitMargin] = useState('');
-      const [targetProfit, setTargetProfit] = useState('');
-      const [result, setResult] = useState(null);
+  <header>
+    <h1>副業固定費診断</h1>
+    <p>毎月の固定費から、何件売れば黒字になるかがわかります。</p>
+  </header>
 
-      const num = (v) => Number(v) || 0;
+  <form id="form">
+    <div class="card">
+      <h2><span class="step">1</span>初期費用</h2>
+      <div class="field">
+        <label for="initial">開業や設備にかかる費用</label>
+        <div class="row"><input type="number" id="initial" inputmode="numeric" min="0" placeholder="例: 500000" /><span class="unit">円</span></div>
+      </div>
+    </div>
 
-      const calculate = () => {
-        const totalFixed = num(rent) + num(labor) + num(subscription) + num(vehicle) + num(advertising) + num(other);
-        const margin = num(profitMargin) / 100;
-        const price = num(unitPrice);
-        const target = num(targetProfit);
-        const initial = num(initialCost);
+    <div class="card">
+      <h2><span class="step">2</span>毎月の固定費</h2>
+      <div class="field">
+        <label for="rent">家賃（事務所・作業場など）</label>
+        <div class="row"><input type="number" id="rent" inputmode="numeric" min="0" placeholder="例: 50000" /><span class="unit">円/月</span></div>
+      </div>
+      <div class="field">
+        <label for="labor">人件費（外注・パート代など）</label>
+        <div class="row"><input type="number" id="labor" inputmode="numeric" min="0" placeholder="例: 0" /><span class="unit">円/月</span></div>
+      </div>
+      <div class="field">
+        <label for="subs">サブスク（ツール・ソフト代）</label>
+        <div class="row"><input type="number" id="subs" inputmode="numeric" min="0" placeholder="例: 5000" /><span class="unit">円/月</span></div>
+      </div>
+      <div class="field">
+        <label for="vehicle">車両費（ガソリン・駐車場など）</label>
+        <div class="row"><input type="number" id="vehicle" inputmode="numeric" min="0" placeholder="例: 10000" /><span class="unit">円/月</span></div>
+      </div>
+      <div class="field">
+        <label for="ads">広告費（SNS広告・チラシなど）</label>
+        <div class="row"><input type="number" id="ads" inputmode="numeric" min="0" placeholder="例: 10000" /><span class="unit">円/月</span></div>
+      </div>
+      <div class="field">
+        <label for="other">その他</label>
+        <div class="row"><input type="number" id="other" inputmode="numeric" min="0" placeholder="例: 5000" /><span class="unit">円/月</span></div>
+      </div>
+    </div>
 
-        if (margin <= 0 || price <= 0) {
-          alert('客単価と粗利率は0より大きい値を入力してください');
-          return;
-        }
+    <div class="card">
+      <h2><span class="step">3</span>売上の情報</h2>
+      <div class="field">
+        <label for="price">客単価（1件あたりの売上）</label>
+        <div class="row"><input type="number" id="price" inputmode="numeric" min="0" placeholder="例: 5000" /><span class="unit">円</span></div>
+      </div>
+      <div class="field">
+        <label for="margin">粗利率（売上から原価を引いた割合）</label>
+        <div class="row"><input type="number" id="margin" inputmode="numeric" min="0" placeholder="例: 60" /><span class="unit">%</span></div>
+      </div>
+      <div class="field">
+        <label for="target">月間目標利益（手元に残したい金額）</label>
+        <div class="row"><input type="number" id="target" inputmode="numeric" min="0" placeholder="例: 100000" /><span class="unit">円/月</span></div>
+      </div>
+    </div>
 
-        const breakEvenSales = totalFixed / margin;
-        const breakEvenUnits = Math.ceil(breakEvenSales / price);
-        const targetSales = (totalFixed + target) / margin;
-        const targetUnits = Math.ceil(targetSales / price);
-        const paybackMonths = initial > 0 ? Math.ceil(initial / (targetSales * margin - totalFixed)) : 0;
+    <button type="submit" class="go">診断する</button>
+  </form>
 
-        let riskLevel, riskColor, riskBg;
-        if (breakEvenUnits <= 20 && totalFixed <= 100000) {
-          riskLevel = '低リスク';
-          riskColor = 'text-green-700';
-          riskBg = 'bg-green-50 border-green-200';
-        } else if (breakEvenUnits <= 50 && totalFixed <= 300000) {
-          riskLevel = '注意';
-          riskColor = 'text-yellow-700';
-          riskBg = 'bg-yellow-50 border-yellow-200';
-        } else {
-          riskLevel = '高リスク';
-          riskColor = 'text-red-700';
-          riskBg = 'bg-red-50 border-red-200';
-        }
+  <section id="result" hidden aria-live="polite" style="margin-top:2rem;">
+    <div class="verdict" id="verdict">
+      <p>リスク判定</p>
+      <strong id="risk"></strong>
+    </div>
 
-        const advice = [];
-        if (totalFixed > 200000) advice.push('固定費が高めです。サブスクや広告費の見直しを検討しましょう。');
-        if (margin < 0.4) advice.push('粗利率が低いです。仕入れ先の見直しや付加価値の向上を考えましょう。');
-        if (breakEvenUnits > 30) advice.push('損益分岐の販売数が多いです。客単価を上げるか、固定費を減らしましょう。');
-        if (initial > totalFixed * 6) advice.push('初期費用が高めです。リースやレンタルも検討してみましょう。');
-        if (advice.length === 0) advice.push('バランスの取れた計画です。まずは小さく始めて検証しましょう！');
+    <div class="grid">
+      <div class="stat"><div class="k">損益分岐点売上</div><div class="v" id="beSales"></div><div class="s">/ 月</div></div>
+      <div class="stat"><div class="k">必要販売数</div><div class="v" id="beUnits"></div><div class="s">/ 月</div></div>
+      <div class="stat"><div class="k">目標達成に必要な売上</div><div class="v" id="tSales"></div><div class="s">/ 月</div></div>
+      <div class="stat"><div class="k">目標達成に必要な件数</div><div class="v" id="tUnits"></div><div class="s">/ 月</div></div>
+      <div class="stat wide"><div class="k">毎月の固定費合計</div><div class="v" id="fixed"></div><div class="s">円</div></div>
+      <div class="stat wide" id="paybackBox" hidden><div class="k">初期費用の回収期間（目安）</div><div class="v" id="payback"></div><div class="s">目標利益を毎月達成した場合</div></div>
+    </div>
 
-        setResult({
-          totalFixed,
-          breakEvenSales,
-          breakEvenUnits,
-          targetSales,
-          targetUnits,
-          paybackMonths,
-          riskLevel,
-          riskColor,
-          riskBg,
-          advice,
-        });
-      };
+    <div class="tips">
+      <h3>改善アドバイス</h3>
+      <ul id="advice"></ul>
+    </div>
+  </section>
 
-      const formatYen = (n) => '¥' + Math.round(n).toLocaleString();
+  <div class="card" style="margin-top:2rem;">
+    <h2 style="margin-bottom:.4rem;">ほかの診断ツール</h2>
+    <p style="font-size:.8125rem;color:var(--muted);margin:0 0 1rem;">手作業の自動化を検討している方向けの道具です。</p>
+    <div class="tools">
+      <a href="./task-map.html"><b>業務棚卸しマップ</b><span>12種類の業務例から選んで並べるだけ。どれから自動化すべきかを判定します。</span></a>
+      <a href="./excel-check.html"><b>Excel自動化診断</b><span>ファイルをそのまま投げると、自動化できるかを判定します。アップロードはされません。</span></a>
+      <a href="./excel-roi.html"><b>自動化コスト診断</b><span>その手作業が年間いくらの人件費になっているか、回収期間まで計算します。</span></a>
+    </div>
+  </div>
 
-      const InputField = ({ label, value, onChange, placeholder, suffix }) => (
-        <div className="mb-4">
-          <label className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
-          <div className="flex items-center gap-2">
-            <input
-              type="number"
-              inputMode="numeric"
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              placeholder={placeholder}
-              className="w-full px-4 py-3 text-lg border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-400 focus:border-blue-400 outline-none"
-            />
-            {suffix && <span className="text-gray-500 text-sm whitespace-nowrap">{suffix}</span>}
-          </div>
-        </div>
-      );
+  <div class="card prose">
+    <h3 class="p">損益分岐点とは</h3>
+    <p>売上と費用がちょうど釣り合う地点のことです。<strong>ここを超えて初めて利益が出ます。</strong>この診断では、毎月の固定費を粗利率で割って計算しています。粗利率が低いほど、必要な売上は大きくなります。</p>
 
-      return (
-        <div className="max-w-lg mx-auto px-4 py-8">
-          <header className="text-center mb-8">
-            <h1 className="text-2xl font-bold text-gray-800 mb-2">副業固定費診断</h1>
-            <p className="text-gray-500 text-sm">毎月の固定費から、何件売れば黒字になるかがわかります</p>
-          </header>
+    <h3 class="p">固定費を軽くするほど有利になる理由</h3>
+    <p>固定費は、売れても売れなくても毎月出ていきます。<strong>月10万円の固定費は、粗利率50%なら毎月20万円を売って、ようやく差し引きゼロです。</strong>副業を小さく始めるべきなのは、この一行が理由です。事務所を借りる前に、自宅でどこまでやれるかを試してください。</p>
 
-          <section className="bg-white rounded-xl shadow-sm border p-6 mb-6">
-            <h2 className="text-lg font-bold text-gray-700 mb-4 flex items-center gap-2">
-              <span className="w-7 h-7 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-sm font-bold">1</span>
-              初期費用
-            </h2>
-            <InputField label="開業や設備にかかる費用" value={initialCost} onChange={setInitialCost} placeholder="例: 500000" suffix="円" />
-          </section>
+    <h3 class="p">粗利率の出し方</h3>
+    <p>売上から仕入れや材料費を引いた金額が、売上の何%かです。5,000円で売る商品の仕入れが2,000円なら、粗利率は60%になります。<strong>人件費や家賃はここに含めません。</strong>それらは固定費として別に入力してください。</p>
 
-          <section className="bg-white rounded-xl shadow-sm border p-6 mb-6">
-            <h2 className="text-lg font-bold text-gray-700 mb-4 flex items-center gap-2">
-              <span className="w-7 h-7 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-sm font-bold">2</span>
-              毎月の固定費
-            </h2>
-            <InputField label="家賃（事務所・作業場など）" value={rent} onChange={setRent} placeholder="例: 50000" suffix="円/月" />
-            <InputField label="人件費（外注・パート代など）" value={labor} onChange={setLabor} placeholder="例: 0" suffix="円/月" />
-            <InputField label="サブスク（ツール・ソフト代）" value={subscription} onChange={setSubscription} placeholder="例: 5000" suffix="円/月" />
-            <InputField label="車両費（ガソリン・駐車場など）" value={vehicle} onChange={setVehicle} placeholder="例: 10000" suffix="円/月" />
-            <InputField label="広告費（SNS広告・チラシなど）" value={advertising} onChange={setAdvertising} placeholder="例: 10000" suffix="円/月" />
-            <InputField label="その他" value={other} onChange={setOther} placeholder="例: 5000" suffix="円/月" />
-          </section>
+    <h3 class="p">よくある質問</h3>
+    <p><strong>Q. 回収期間が表示されません。</strong><br />
+    A. 初期費用と月間目標利益の両方を入力すると表示されます。目標利益が0円だと、いつまでも回収できない計算になるためです。</p>
+    <p><strong>Q. 税金は入っていますか。</strong><br />
+    A. 入っていません。所得税・住民税や消費税は考慮していないので、実際に手元に残る金額はこれより少なくなります。</p>
+  </div>
 
-          <section className="bg-white rounded-xl shadow-sm border p-6 mb-6">
-            <h2 className="text-lg font-bold text-gray-700 mb-4 flex items-center gap-2">
-              <span className="w-7 h-7 bg-blue-100 text-blue-600 rounded-full flex items-center justify-center text-sm font-bold">3</span>
-              売上の情報
-            </h2>
-            <InputField label="客単価（1件あたりの売上）" value={unitPrice} onChange={setUnitPrice} placeholder="例: 5000" suffix="円" />
-            <InputField label="粗利率（売上から原価を引いた割合）" value={profitMargin} onChange={setProfitMargin} placeholder="例: 60" suffix="%" />
-            <InputField label="月間目標利益（手元に残したい金額）" value={targetProfit} onChange={setTargetProfit} placeholder="例: 100000" suffix="円/月" />
-          </section>
+  <footer>
+    <p>この診断は簡易的な目安です。実際の事業計画では税金や変動費も考慮してください。</p>
+  </footer>
 
-          <button
-            onClick={calculate}
-            className="w-full py-4 bg-blue-600 hover:bg-blue-700 text-white text-lg font-bold rounded-xl shadow-md transition-colors"
-          >
-            診断する
-          </button>
+</div>
 
-          {result && (
-            <div className="mt-8 space-y-4">
-              <div className={`rounded-xl border-2 p-5 ${result.riskBg}`}>
-                <div className="text-center">
-                  <p className="text-sm text-gray-600 mb-1">リスク判定</p>
-                  <p className={`text-3xl font-bold ${result.riskColor}`}>{result.riskLevel}</p>
-                </div>
-              </div>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var num = function (id) { return Number($(id).value) || 0; };
+  var yen = function (n) { return '¥' + Math.round(n).toLocaleString('ja-JP'); };
 
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-white rounded-xl border p-4 text-center">
-                  <p className="text-xs text-gray-500 mb-1">損益分岐点売上</p>
-                  <p className="text-xl font-bold text-gray-800">{formatYen(result.breakEvenSales)}</p>
-                  <p className="text-xs text-gray-400">/ 月</p>
-                </div>
-                <div className="bg-white rounded-xl border p-4 text-center">
-                  <p className="text-xs text-gray-500 mb-1">必要販売数</p>
-                  <p className="text-xl font-bold text-gray-800">{result.breakEvenUnits}<span className="text-sm">件</span></p>
-                  <p className="text-xs text-gray-400">/ 月</p>
-                </div>
-                <div className="bg-white rounded-xl border p-4 text-center">
-                  <p className="text-xs text-gray-500 mb-1">目標達成に必要な売上</p>
-                  <p className="text-xl font-bold text-gray-800">{formatYen(result.targetSales)}</p>
-                  <p className="text-xs text-gray-400">/ 月</p>
-                </div>
-                <div className="bg-white rounded-xl border p-4 text-center">
-                  <p className="text-xs text-gray-500 mb-1">目標達成に必要な件数</p>
-                  <p className="text-xl font-bold text-gray-800">{result.targetUnits}<span className="text-sm">件</span></p>
-                  <p className="text-xs text-gray-400">/ 月</p>
-                </div>
-              </div>
+  $('form').addEventListener('submit', function (e) {
+    e.preventDefault();
 
-              <div className="bg-white rounded-xl border p-4 text-center">
-                <p className="text-xs text-gray-500 mb-1">毎月の固定費合計</p>
-                <p className="text-xl font-bold text-gray-800">{formatYen(result.totalFixed)}</p>
-              </div>
+    var totalFixed = num('rent') + num('labor') + num('subs') + num('vehicle') + num('ads') + num('other');
+    var margin = num('margin') / 100;
+    var price = num('price');
+    var target = num('target');
+    var initial = num('initial');
 
-              {result.paybackMonths > 0 && (
-                <div className="bg-white rounded-xl border p-4 text-center">
-                  <p className="text-xs text-gray-500 mb-1">初期費用の回収期間（目安）</p>
-                  <p className="text-xl font-bold text-gray-800">約 {result.paybackMonths}<span className="text-sm">ヶ月</span></p>
-                </div>
-              )}
-
-              <div className="bg-blue-50 rounded-xl border border-blue-200 p-5">
-                <h3 className="font-bold text-blue-800 mb-3">改善アドバイス</h3>
-                <ul className="space-y-2">
-                  {result.advice.map((a, i) => (
-                    <li key={i} className="flex items-start gap-2 text-sm text-blue-900">
-                      <span className="mt-0.5">💡</span>
-                      <span>{a}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          )}
-
-          <footer className="text-center text-xs text-gray-400 mt-10 pb-8">
-            ※ この診断は簡易的な目安です。実際の事業計画では税金や変動費も考慮してください。
-          </footer>
-        </div>
-      );
+    if (margin <= 0 || price <= 0) {
+      alert('客単価と粗利率は0より大きい値を入力してください');
+      return;
     }
 
-    ReactDOM.createRoot(document.getElementById('root')).render(<App />);
-  </script>
+    var breakEvenSales = totalFixed / margin;
+    var breakEvenUnits = Math.ceil(breakEvenSales / price);
+    var targetSales = (totalFixed + target) / margin;
+    var targetUnits = Math.ceil(targetSales / price);
+
+    // 回収期間は「初期費用 ÷ 月間目標利益」。目標利益が0だと永久に回収できないので出さない。
+    var payback = (initial > 0 && target > 0) ? Math.ceil(initial / target) : 0;
+
+    var cls, risk;
+    if (breakEvenUnits <= 20 && totalFixed <= 100000) { cls = 'v-good'; risk = '低リスク'; }
+    else if (breakEvenUnits <= 50 && totalFixed <= 300000) { cls = 'v-warn'; risk = '注意'; }
+    else { cls = 'v-bad'; risk = '高リスク'; }
+
+    var advice = [];
+    if (totalFixed > 200000) advice.push('固定費が高めです。サブスクや広告費の見直しを検討しましょう。');
+    if (margin < 0.4) advice.push('粗利率が低いです。仕入れ先の見直しや付加価値の向上を考えましょう。');
+    if (breakEvenUnits > 30) advice.push('損益分岐の販売数が多いです。客単価を上げるか、固定費を減らしましょう。');
+    if (initial > totalFixed * 6) advice.push('初期費用が高めです。リースやレンタルも検討してみましょう。');
+    if (advice.length === 0) advice.push('バランスの取れた計画です。まずは小さく始めて検証しましょう！');
+
+    $('verdict').className = 'verdict ' + cls;
+    $('risk').textContent = risk;
+    $('beSales').textContent = yen(breakEvenSales);
+    $('beUnits').innerHTML = breakEvenUnits + '<span style="font-size:.875rem">件</span>';
+    $('tSales').textContent = yen(targetSales);
+    $('tUnits').innerHTML = targetUnits + '<span style="font-size:.875rem">件</span>';
+    $('fixed').textContent = yen(totalFixed);
+
+    $('paybackBox').hidden = payback <= 0;
+    if (payback > 0) $('payback').innerHTML = '約 ' + payback + '<span style="font-size:.875rem">ヶ月</span>';
+
+    $('advice').innerHTML = advice.map(function (a) { return '<li>' + a + '</li>'; }).join('');
+
+    $('result').hidden = false;
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+})();
+</script>
 </body>
 </html>
